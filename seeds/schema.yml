@@ -1,5 +1,10 @@
 version: 2
 
+# One schema file for all four seeds. Delete the older seeds_schema.yml, because
+# dbt errors if the same seed is described in two YAML files.
+# Needs the dbt_utils package (unique_combination_of_columns, expression_is_true).
+# Written for dbt versions that use `data_tests:` and `arguments:`.
+
 seeds:
 
   # ---------------------------------------------------------------------------
@@ -84,7 +89,7 @@ seeds:
           - not_null
           - accepted_values:
               arguments:
-                values: ['South Africa', 'Nigeria', 'Kenya', 'Ghana', 'Uganda', 'Tanzania', 'Egypt']
+                values: ['South Africa', 'Nigeria', 'Kenya', 'Ghana', 'Uganda', 'Tanzania']
       - name: headquarters_on_paper
         description: Legal domicile of the registered company. Can differ from where the business operates.
 
@@ -126,15 +131,25 @@ seeds:
         data_tests: [not_null]
       - name: verified
         data_tests: [not_null]
+      - name: layer
+        description: Value-chain layer the fee belongs to, from entity_layers.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Exchange', 'Payments']
+      - name: assumption_version
+        data_tests: [not_null]
       - name: notes
+        data_tests: [not_null]
 
   # ---------------------------------------------------------------------------
   - name: revenue_assumptions
     description: >
       Stablecoin-only fee assumptions per entity, from published pricing. One row per entity,
-      country and fee type. rate_value is the headline or base-tier figure and is NOT a central
-      estimate: use rate_low and rate_high for the low and high revenue cases. A blank figure
-      means unknown, never zero. date_retrieved is the day the figure was seen, not the day
+      fee market and fee type. rate_value is the headline or base-tier figure and is NOT a central
+      estimate: use rate_low and rate_high for the low and high revenue cases. Every figure is populated;
+      ASSUMED rows are peer-based estimates, not published prices. date_retrieved is the day the figure was seen, not the day
       it was published. Percent fees need a value base; flat fees need an event count.
     config:
       column_types:
@@ -146,29 +161,29 @@ seeds:
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: [entity_slug, country, fee_type, chain, stablecoin]
+            combination_of_columns: [entity_slug, fee_market, fee_type, chain, stablecoin]
+      # Every row carries a base, low and high figure, in order.
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "status != 'FILLED' or rate_value is not null"
+            expression: "rate_value is not null and rate_low is not null and rate_high is not null and rate_low <= rate_value and rate_value <= rate_high"
+      # An assumed figure can never be rated above Low.
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "status != 'TO_FILL' or (rate_value is null and rate_low is null and rate_high is null)"
+            expression: "status != 'ASSUMED' or confidence = 'Low'"
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "rate_low is null or rate_high is null or rate_low <= rate_high"
+            expression: "rate_basis != 'percent_of_value' or rate_currency = 'not_applicable'"
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "rate_value is null or ((rate_low is null or rate_value >= rate_low) and (rate_high is null or rate_value <= rate_high))"
+            expression: "rate_basis != 'flat_per_event' or rate_currency = 'USD_stablecoin'"
+      # Chain only makes sense on withdrawal fees.
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "rate_basis != 'percent_of_value' or rate_currency is null"
+            expression: "(fee_type = 'stablecoin_withdrawal_fee' and chain != 'not_applicable') or (fee_type != 'stablecoin_withdrawal_fee' and chain = 'not_applicable')"
+      # Every row names the stablecoin it covers.
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "rate_basis != 'flat_per_event' or rate_currency is not null"
-      # Chain and stablecoin only make sense on withdrawal fees.
-      - dbt_utils.expression_is_true:
-          arguments:
-            expression: "fee_type = 'stablecoin_withdrawal_fee' or (chain is null and stablecoin is null)"
+            expression: "stablecoin is not null"
     columns:
       - name: entity_slug
         data_tests:
@@ -177,15 +192,15 @@ seeds:
               arguments:
                 to: ref('entity_registry')
                 field: entity_slug
-      - name: country
+      - name: fee_market
         description: >
-          Market the fee applies to, or Global when the source is not country-specific.
+          Country the fee source names, or not_country_specific when it names none. Where the entity actually operates is in availability_scope.
           It is a label, not a split: the blockchain data carries no country.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['South Africa', 'Nigeria', 'Kenya', 'Ghana', 'Uganda', 'Tanzania', 'Egypt', 'Global']
+                values: ['South Africa', 'Nigeria', 'Kenya', 'Ghana', 'Uganda', 'Tanzania', 'not_country_specific']
       - name: fee_type
         data_tests:
           - not_null
@@ -196,8 +211,6 @@ seeds:
                   - trading_fee_taker
                   - trading_fee_taker_stable_to_stable
                   - stablecoin_withdrawal_fee
-                  - payin_fee
-                  - payout_fee
       - name: chain
         description: >
           Chain a withdrawal fee applies to, using the Arkham chain names in the flow tables
@@ -206,40 +219,51 @@ seeds:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['ethereum', 'tron', 'solana', 'base', 'bsc', 'arbitrum_one', 'avalanche', 'polygon']
+                values: ['all', 'not_applicable', 'ethereum', 'tron', 'solana', 'base', 'bsc', 'arbitrum_one', 'avalanche', 'polygon']
       - name: stablecoin
-        description: Token a withdrawal fee applies to. Blank means all stablecoins. Only used on stablecoin_withdrawal_fee rows.
+        description: Stablecoin the fee applies to. USDT-USDC means a trade between the two (stable-to-stable pair).
         data_tests:
           - accepted_values:
               arguments:
-                values: ['USDT', 'USDC']
+                values: ['USDT', 'USDC', 'USDT-USDC']
       - name: applies_to
         description: The product or pair the fee covers.
         data_tests: [not_null]
       - name: rate_value
         description: Headline or base-tier figure. Usually equals rate_high. Negative means a rebate paid to the maker.
       - name: rate_low
-        description: Low end of the plausible range. Blank means unknown.
+        description: Low end of the plausible range. Always populated.
       - name: rate_high
-        description: High end of the plausible range. Blank means unknown.
+        description: High end of the plausible range.
       - name: rate_basis
         description: >
           percent_of_value = percent of the traded, converted or paid value.
-          flat_per_event = a fixed amount per withdrawal or payout (see rate_currency).
-          not_published = the fee is dynamic or unpublished, so no figure exists.
+          flat_per_event = a fixed amount per withdrawal (see rate_currency).
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['percent_of_value', 'flat_per_event', 'not_published']
+                values: ['percent_of_value', 'flat_per_event']
       - name: rate_currency
         description: >
           Currency of a flat fee. USD_stablecoin means units of USDT or USDC, treated as about
-          1 USD each. Blank for percent fees. NGN and KES fees need an exchange rate to USD.
+          1 USD each. Blank for percent fees.
         data_tests:
           - accepted_values:
               arguments:
-                values: ['USD_stablecoin', 'NGN', 'KES']
+                values: ['USD_stablecoin', 'not_applicable']
+      - name: availability_scope
+        description: >
+          Where, within Sub-Saharan Africa, the entity's own terms or availability page says the service is offered, or
+          NOT_VERIFIED when the page could not be read. Filter on this before applying a fee
+          to a country. It is separate from fee_market, which only labels the fee source.
+        data_tests: [not_null]
+      - name: availability_source_url
+        data_tests: [not_null]
+      - name: availability_checked
+        data_tests: [not_null]
+      - name: availability_note
+        description: Exact clause or page, the terms' last-updated date, and anything that conflicts.
       - name: source_url
         data_tests: [not_null]
       - name: date_retrieved
@@ -255,13 +279,14 @@ seeds:
                 values: ['High', 'Medium', 'Low']
       - name: status
         description: >
-          FILLED = rate_value present with a source. PARTIAL = only a range or a partial figure.
-          TO_FILL = nothing reliable found.
+          PUBLISHED = the entity published the figure. PUBLISHED_RANGE = the entity published a
+          range and the base is an assumption. ASSUMED = nothing published; the figure comes from
+          peer pricing and is documented in notes.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['FILLED', 'PARTIAL', 'TO_FILL']
+                values: ['PUBLISHED', 'PUBLISHED_RANGE', 'ASSUMED']
       - name: notes
 
   # ---------------------------------------------------------------------------
