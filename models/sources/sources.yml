@@ -68,3 +68,11 @@ sources:
       - name: entities_raw
       - name: entity_endpoints_raw
       - name: entity_transfers_raw
+
+  - name: raw_tron
+    description: "Tron USDT and USDC extracts for the study window"
+    database: blockops-stablecoin-africa
+    schema: raw_tron
+    tables:
+      - name: stablecoin_logs
+      - name: stablecoin_tx_fees

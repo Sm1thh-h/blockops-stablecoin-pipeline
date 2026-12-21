@@ -20,4 +20,4 @@ SELECT
       * CAST(receipt_effective_gas_price AS NUMERIC) / 1e18 AS fee_eth
 from {{ source('ethereum', 'transactions') }}
 where receipt_status = 1
-  AND DATE(block_timestamp) >= DATE_SUB(CURRENT_DATE(), INTERVAL 3 DAY)
+  AND DATE(block_timestamp) BETWEEN '{{ var("study_start_date") }}' AND '{{ var("study_end_date") }}'

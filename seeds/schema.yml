@@ -131,17 +131,8 @@ seeds:
         data_tests: [not_null]
       - name: verified
         data_tests: [not_null]
-      - name: layer
-        description: Value-chain layer the fee belongs to, from entity_layers.
-        data_tests:
-          - not_null
-          - accepted_values:
-              arguments:
-                values: ['Exchange', 'Payments']
-      - name: assumption_version
-        data_tests: [not_null]
       - name: notes
-        data_tests: [not_null]
+        description: What the entity does in this layer and where the evidence is weak. May be blank.
 
   # ---------------------------------------------------------------------------
   - name: revenue_assumptions
@@ -287,7 +278,17 @@ seeds:
           - accepted_values:
               arguments:
                 values: ['PUBLISHED', 'PUBLISHED_RANGE', 'ASSUMED']
+      - name: layer
+        description: Value-chain layer the fee belongs to, from entity_layers.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Exchange', 'Payments']
+      - name: assumption_version
+        data_tests: [not_null]
       - name: notes
+        data_tests: [not_null]
 
   # ---------------------------------------------------------------------------
   - name: stablecoin_registry

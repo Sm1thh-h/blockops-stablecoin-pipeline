@@ -43,3 +43,10 @@ models:
 seeds:
   blockops_stablecoin_africa:
     +schema: lookup
+    tron_address_labels:
+      +column_types:
+        address_base58: string
+        address_hex: string
+vars:
+  study_start_date: '2026-11-01'
+  study_end_date: '2026-11-30'

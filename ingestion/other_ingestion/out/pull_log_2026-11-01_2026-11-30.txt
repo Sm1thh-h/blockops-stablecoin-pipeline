@@ -1,0 +1,27 @@
+valr USDCZAR: 30 days
+valr USDTZAR: 30 days
+valr USDTUSDC: 30 days
+valr USDCKES: 30 days
+valr USDTKES: 0 days
+quidax usdtngn: 0 days in window, 14 days served (2026-12-08 to 2026-12-21)
+quidax usdcngn: 0 days in window, 14 days served (2026-12-08 to 2026-12-21)
+quidax usdcusdt: 0 days in window, 14 days served (2026-12-08 to 2026-12-21)
+quidax usdtusd: 0 days in window, 15 days served (2025-10-10 to 2026-12-21)
+quidax usdcusd: 0 days in window, 8 days served (2026-12-14 to 2026-12-21)
+quidax usdtcngn: 4 days in window, 15 days served (2026-10-30 to 2026-12-21)
+quidax usdtghs: 0 days in window, 14 days served (2026-12-08 to 2026-12-21)
+quidax usdtzar: 3 days in window, 14 days served (2026-10-22 to 2026-11-04)
+quidax usdtkes: 3 days in window, 14 days served (2026-10-22 to 2026-11-04)
+quidax cngnusdt: 0 days in window, 13 days served (2026-02-08 to 2026-02-20)
+luno: skipped, LUNO_API_KEY_ID / LUNO_API_KEY_SECRET not set
+binance USDTZAR (TRADING): 30 days
+binance USDTNGN (BREAK): 0 days
+coingecko binance: 30 days
+coingecko valr: 30 days
+coingecko luno: 30 days
+coingecko yellow: 30 days
+
+pairs with missing days (no trades, or no data):
+quidax usdtcngn: 4/30 days
+quidax usdtzar: 3/30 days
+quidax usdtkes: 3/30 days
