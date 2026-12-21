@@ -52,4 +52,4 @@ select
     pulled_at,
     'arkham' as data_source
 from deduped
-where rn = 1
+where rn = 1 and activity_date between '{{ var("study_start_date") }}' and '{{ var("study_end_date") }}'
