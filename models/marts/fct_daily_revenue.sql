@@ -1,19 +1,22 @@
 {{ config(materialized='table') }}
 
 /*
-  One row = one entity x chain x stablecoin x day x revenue line.
+  One row = one entity x chain x stablecoin x pair x day x revenue line.
 
   Revenue lines (exchange layer only):
     withdrawal_fee  outflow_count x flat withdrawal fee. Observable base, but an upper bound
                     (outflows include sweeps and transfers to other exchanges).
-    trading_proxy   external_volume_usd x assumed traded share x trading fee rate. The chain
-                    data does not show trades, so this is a scenario line, not a measurement.
+    trading_fee     order-book volume on stablecoin pairs x (maker fee + taker fee).
+                    Volume comes from the exchange APIs (stg_exchange__daily_volume). Exchanges
+                    with no API data use a monthly estimate from the exchange_volume_estimates seed.
+                    Order-book trades happen off-chain, so chain is 'not_applicable'.
 
   Rates come from the revenue_assumptions seed. Low/base/high come from rate_low,
-  rate_value and rate_high. A NULL base means the seed has no headline figure.
+  rate_value and rate_high. rate_value is the headline tier, so the base case sits near
+  the top of what large traders pay.
 
-  Set the traded-share assumptions per run, for example:
-    dbt run -s mart_exchange_layer_revenue_daily --vars '{trading_share_base: 0.3}'
+  Run:
+    dbt build -s +fct_daily_revenue
 */
 
 with daily as (
@@ -84,7 +87,9 @@ withdrawal_matched as (
 withdrawal_lines as (
 
     select
-        entity_slug, chain, stablecoin, activity_date,
+        entity_slug, chain, stablecoin,
+        'not_applicable'                                    as pair,
+        activity_date,
         'withdrawal_fee'                                    as revenue_line,
         volume_base, volume_base_unit,
         rate_fee_market, rate_confidence, rate_status, rate_source_url,
@@ -94,52 +99,105 @@ withdrawal_lines as (
         coalesce(rate_high, rate_value)                     as rate_high,
         volume_base * coalesce(rate_low, rate_value)        as revenue_usd_low,
         volume_base * rate_value                            as revenue_usd_base,
-        volume_base * coalesce(rate_high, rate_value)       as revenue_usd_high
+        volume_base * coalesce(rate_high, rate_value)       as revenue_usd_high,
+        'raw_onchain_labelled_only'                         as volume_status
     from withdrawal_matched
     where match_rank = 1
 
 ),
 
--- 2. Trading fees, collapsed to one low / base / high rate per entity and stablecoin.
+-- 2. Trading fees on the exchange order books.
+--    Every trade has a maker and a taker and the exchange charges both, so the
+--    rate per dollar traded is maker fee + taker fee. A missing maker row counts as 0
+--    (VALR USDT/USDC has a taker fee only; maker is 0%).
 --    Percent values in the seed are percentages, so 0.1 means 0.1%.
 trading_rates as (
 
     select
         entity_slug,
         stablecoin,
-        string_agg(distinct rate_fee_market)                    as rate_fee_market,
-        min(coalesce(rate_low, rate_value))  / 100              as rate_low,
-        avg(rate_value)                      / 100              as rate_base,
-        max(coalesce(rate_high, rate_value)) / 100              as rate_high,
-        if(countif(rate_confidence = 'Low') > 0, 'Low', 'Medium') as rate_confidence,
-        string_agg(distinct rate_status)                        as rate_status,
-        string_agg(distinct rate_source_url)                    as rate_source_url
+        string_agg(distinct rate_fee_market)                        as rate_fee_market,
+        sum(coalesce(rate_low, rate_value))  / 100                  as rate_low,
+        sum(rate_value)                      / 100                  as rate_base,
+        sum(coalesce(rate_high, rate_value)) / 100                  as rate_high,
+        if(countif(rate_confidence = 'Low') > 0, 'Low', 'Medium')   as rate_confidence,
+        string_agg(distinct rate_status)                            as rate_status,
+        string_agg(distinct rate_source_url)                        as rate_source_url
     from assumptions
-    where fee_type in ('trading_fee_maker', 'trading_fee_taker')
+    where fee_type in ('trading_fee_maker', 'trading_fee_taker', 'trading_fee_taker_stable_to_stable')
     group by entity_slug, stablecoin
+
+),
+
+measured_volume as (
+
+    select
+        entity_slug,
+        stablecoin,
+        stablecoin                                          as rate_stablecoin,
+        pair,
+        activity_date,
+        volume_usd                                          as volume_low,
+        volume_usd                                          as volume_base,
+        volume_usd                                          as volume_high,
+        'order_book_measured'                               as volume_status
+    from {{ ref('stg_exchange__daily_volume') }}
+
+),
+
+-- Monthly estimates spread evenly over their days. Skipped for any exchange that
+-- has measured rows, so the same volume is never counted twice.
+estimated_volume as (
+
+    select
+        e.entity_slug,
+        e.stablecoin,
+        e.rate_stablecoin,
+        e.pair,
+        day                                                 as activity_date,
+        e.volume_usd_low  / (date_diff(e.period_end, e.period_start, day) + 1) as volume_low,
+        e.volume_usd_base / (date_diff(e.period_end, e.period_start, day) + 1) as volume_base,
+        e.volume_usd_high / (date_diff(e.period_end, e.period_start, day) + 1) as volume_high,
+        'estimate'                                          as volume_status
+    from {{ ref('exchange_volume_estimates') }} as e,
+        unnest(generate_date_array(e.period_start, e.period_end)) as day
+    where day between '{{ var("study_start_date") }}' and '{{ var("study_end_date") }}'
+      and e.entity_slug not in (select distinct entity_slug from measured_volume)
+
+),
+
+trading_volume as (
+
+    select * from measured_volume
+    union all
+    select * from estimated_volume
 
 ),
 
 trading_lines as (
 
     select
-        d.entity_slug, d.chain, d.stablecoin, d.activity_date,
-        'trading_proxy'                                     as revenue_line,
-        d.external_volume_usd                               as volume_base,
-        'external_volume_usd'                               as volume_base_unit,
+        v.entity_slug,
+        'not_applicable'                                    as chain,
+        v.stablecoin,
+        v.pair,
+        v.activity_date,
+        'trading_fee'                                       as revenue_line,
+        v.volume_base,
+        'order_book_volume_usd'                             as volume_base_unit,
         t.rate_fee_market, t.rate_confidence, t.rate_status, t.rate_source_url,
-        'fraction of traded value'                          as rate_unit,
+        'fraction of traded value (maker + taker)'          as rate_unit,
         t.rate_low, t.rate_base, t.rate_high,
-        d.external_volume_usd * {{ var('trading_share_low', 0) }}
-            * t.rate_low                                    as revenue_usd_low,
-        d.external_volume_usd * {{ var('trading_share_base', 'cast(null as float64)') }}
-            * t.rate_base                                   as revenue_usd_base,
-        d.external_volume_usd * {{ var('trading_share_high', 1) }}
-            * t.rate_high                                   as revenue_usd_high
-    from daily as d
+        v.volume_low  * t.rate_low                          as revenue_usd_low,
+        v.volume_base * t.rate_base                         as revenue_usd_base,
+        v.volume_high * t.rate_high                         as revenue_usd_high,
+        v.volume_status
+    from trading_volume as v
+    -- inner join: exchanges with no fee rows (e.g. Binance) drop out here;
+    -- tests/assert_exchange_volume_has_fee_rate.sql warns when that happens to a registry entity
     inner join trading_rates as t
-        on  t.entity_slug = d.entity_slug
-        and t.stablecoin  = d.stablecoin
+        on  t.entity_slug = v.entity_slug
+        and t.stablecoin  = v.rate_stablecoin
 
 ),
 
@@ -158,6 +216,7 @@ select
     r.headquarters,
     l.chain,
     l.stablecoin,
+    l.pair,
     l.activity_date,
     l.revenue_line,
     l.volume_base,
@@ -172,10 +231,10 @@ select
     l.rate_fee_market,
     l.rate_status,
     l.rate_source_url,
-    -- Volume data is low-medium at best, so the overall rating never exceeds Medium.
-    if(l.rate_confidence = 'Low' or l.revenue_line = 'trading_proxy', 'Low', 'Medium')
+    -- Never above Medium. Low when the rate is Low or the volume is an estimate.
+    if(l.rate_confidence = 'Low' or l.volume_status = 'estimate', 'Low', 'Medium')
                                                             as confidence_rating,
-    'raw_onchain_labelled_only'                             as volume_status,
+    l.volume_status,
     '{{ var("assumption_version", "v1") }}'                 as assumption_version
 from all_lines as l
 left join registry as r

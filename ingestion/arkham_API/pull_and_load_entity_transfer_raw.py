@@ -56,6 +56,7 @@ def already_loaded(client):
         select distinct entity_slug, chain
         from `{TABLE}`
         where endpoint = 'histogram'
+          and entity_slug in UNNEST(@entities)
           and chain in UNNEST(@chains)
           and json_value(request_params, '$.timeGte') = @time_gte
           and json_value(request_params, '$.timeLte') = @time_lte
@@ -64,6 +65,7 @@ def already_loaded(client):
         sql,
         job_config=bigquery.QueryJobConfig(
             query_parameters=[
+                bigquery.ArrayQueryParameter("entities", "STRING", ENTITIES),
                 bigquery.ArrayQueryParameter("chains", "STRING", CHAINS),
                 bigquery.ScalarQueryParameter("time_gte", "STRING", TIME_GTE),
                 bigquery.ScalarQueryParameter("time_lte", "STRING", TIME_LTE),

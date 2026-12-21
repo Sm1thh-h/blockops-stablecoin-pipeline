@@ -9,10 +9,14 @@
 
   Fields the project document asks for but the Arkham histogram cannot supply are kept as
   typed NULL columns so this table keeps its shape when Allium or BigQuery data is added.
-  NULL means "not measured", never zero. See the yml file for the full list and reasons.
+  NULL means "not measured", never zero.
+
+  network_fees_usd is filled for tron only: every on-chain transfer in the row (in, out and
+  internal) x the average fee per stablecoin transfer on tron that day. Upper bound, because
+  wallets that stake TRX for energy pay less. Other chains stay NULL.
 
   Threshold for the large-transfer flag can be changed per run:
-    dbt run -s mart_stablecoin_market_dataset --vars '{large_transfer_threshold_usd: 500000}'
+    dbt run -s fct_entity_stablecoin_daily --vars '{large_transfer_threshold_usd: 500000}'
 */
 
 with daily as (
@@ -44,6 +48,13 @@ issuers as (
     from {{ ref('stablecoin_registry') }}
     where nullif(trim(underlying_token_id), '') is null
       and lower(cast(include_in_stablecoin_total as string)) = 'true'
+
+),
+
+tron_fees as (
+
+    select block_date, stablecoin, avg_fee_usd_per_transfer
+    from {{ ref('int_tron__daily_fee_per_transfer') }}
 
 ),
 
@@ -124,7 +135,9 @@ final as (
         cast(null as int64)                             as active_receiving_wallets,
         cast(null as float64)                           as stablecoin_balances_usd,
         cast(null as float64)                           as bridge_flow_usd,
-        cast(null as float64)                           as network_fees_usd,
+        if(m.blockchain_network = 'tron',
+           m.raw_transaction_count * tf.avg_fee_usd_per_transfer,
+           cast(null as float64))                       as network_fees_usd,
 
         -- review flags
         m.internal_exceeds_inflow,
@@ -155,6 +168,9 @@ final as (
         on e.entity_slug = m.entity_slug
     left join issuers as i
         on i.stablecoin = m.stablecoin
+    left join tron_fees as tf
+        on  tf.block_date = m.activity_date
+        and tf.stablecoin = m.stablecoin
 
 )
 

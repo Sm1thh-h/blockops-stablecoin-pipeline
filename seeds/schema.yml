@@ -1,6 +1,6 @@
 version: 2
 
-# One schema file for all four seeds. Delete the older seeds_schema.yml, because
+# One schema file for the seeds. Delete the older seeds_schema.yml, because
 # dbt errors if the same seed is described in two YAML files.
 # Needs the dbt_utils package (unique_combination_of_columns, expression_is_true).
 # Written for dbt versions that use `data_tests:` and `arguments:`.
@@ -352,4 +352,60 @@ seeds:
         data_tests: [not_null]
       - name: source_note
       - name: verified
+        data_tests: [not_null]
+
+  # ---------------------------------------------------------------------------
+  - name: exchange_volume_estimates
+    description: >
+      Monthly stablecoin order-book volume for exchanges with no usable API data.
+      fct_daily_revenue spreads each row evenly over the days in its period, and skips
+      an exchange here if stg_exchange__daily_volume has measured rows for it.
+    config:
+      column_types:
+        period_start: date
+        period_end: date
+        volume_usd_low: float64
+        volume_usd_base: float64
+        volume_usd_high: float64
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "volume_usd_low <= volume_usd_base and volume_usd_base <= volume_usd_high"
+    columns:
+      - name: entity_slug
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('entity_registry')
+                field: entity_slug
+      - name: rate_stablecoin
+        description: Which stablecoin's fee rows in revenue_assumptions to apply.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['USDT', 'USDC', 'USDT-USDC']
+      - name: confidence
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Low']
+
+  # ---------------------------------------------------------------------------
+  - name: token_price_daily
+    description: >
+      Daily USD price of network tokens used to convert fees, one row per day and token.
+      Daily mean of CoinGecko hourly prices. Covers 1-30 Nov 2026 only: add rows if the
+      study window changes.
+    config:
+      column_types:
+        price_date: date
+        usd_price: float64
+        price_points: int64
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [price_date, token]
+    columns:
+      - name: usd_price
         data_tests: [not_null]

@@ -6,7 +6,7 @@
 }}
 
 SELECT
-    'hash' AS transaction_hash,
+    `hash` AS transaction_hash,
     block_number,
     block_timestamp,
     from_address AS tx_sender,
