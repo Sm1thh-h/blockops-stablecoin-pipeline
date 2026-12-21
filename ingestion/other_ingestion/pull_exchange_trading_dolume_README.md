@@ -137,4 +137,3 @@ from px
 join fx on fx.rate_date = px.activity_date and fx.currency = px.fiat
 group by 1, 2
 order by volume_usd desc
-```

@@ -11,53 +11,6 @@ sources:
         description: "ERC-20 token transfer events"
       - name: transactions
         description: "Raw transaction data"
-      - name: logs
-        description: "Smart contract event logs"
-
-  # Polygon
-  - name: polygon
-    description: "Public blockchain data for Polygon"
-    database: bigquery-public-data
-    schema: crypto_polygon
-    tables:
-      - name: token_transfers
-        description: "ERC-20 token transfer events on Polygon"
-
-  # Tron
-  - name: tron
-    description: "Public blockchain data for Tron"
-    database: bigquery-public-data
-    schema: crypto_tron
-    tables:
-      - name: token_transfers
-        description: "TRC-20 token transfer events on Tron"
-
-  # Avalanche
-  - name: avalanche
-    description: "Public blockchain data for Avalanche"
-    database: bigquery-public-data
-    schema: crypto_avalanche
-    tables:
-      - name: token_transfers
-        description: "ERC-20 token transfer events on Avalanche"
-
-  # Optimism
-  - name: optimism
-    description: "Public blockchain data for Optimism"
-    database: bigquery-public-data
-    schema: crypto_optimism
-    tables:
-      - name: token_transfers
-        description: "ERC-20 token transfer events on Optimism"
-
-  # Arbitrum
-  - name: arbitrum
-    description: "Public blockchain data for Arbitrum"
-    database: bigquery-public-data
-    schema: crypto_arbitrum
-    tables:
-      - name: token_transfers
-        description: "ERC-20 token transfer events on Arbitrum"
 
   # Arkham raw data
   - name: raw_arkham
@@ -68,6 +21,8 @@ sources:
       - name: entities_raw
       - name: entity_endpoints_raw
       - name: entity_transfers_raw
+      - name: entity_counterparties_window
+      - name: entity_balance_daily
 
   - name: raw_tron
     description: "Tron USDT and USDC extracts for the study window"
@@ -76,3 +31,11 @@ sources:
     tables:
       - name: stablecoin_logs
       - name: stablecoin_tx_fees
+
+  - name: raw_exchange_market
+    description: "exchange data"
+    database: blockops-stablecoin-africa
+    schema: raw_exchange_market
+    tables:
+      - name: exchange_daily_volume
+      - name: fx_reference_daily

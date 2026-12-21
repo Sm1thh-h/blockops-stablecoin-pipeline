@@ -38,8 +38,11 @@ models:
       +materialized: view
       +schema: intermediate
     marts:
-      +materialized: view
+      +materialized: table
       +schema: marts
+    report:
+      +materialized: view
+      +schema: report
 seeds:
   blockops_stablecoin_africa:
     +schema: lookup
