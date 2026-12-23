@@ -11,9 +11,10 @@
   typed NULL columns so this table keeps its shape when Allium or BigQuery data is added.
   NULL means "not measured", never zero.
 
-  network_fees_usd is filled for tron only: every on-chain transfer in the row (in, out and
-  internal) x the average fee per stablecoin transfer on tron that day. Upper bound, because
-  wallets that stake TRX for energy pay less. Other chains stay NULL.
+  network_fees_usd is filled for tron and ethereum: every on-chain transfer in the row (in,
+  out and internal) x the average fee per stablecoin transfer on that chain that day.
+  Upper bound: tron wallets that stake TRX for energy pay less, and exchanges batch
+  ethereum withdrawals. Other chains stay NULL.
 
   Threshold for the large-transfer flag can be changed per run:
     dbt run -s fct_entity_stablecoin_daily --vars '{large_transfer_threshold_usd: 500000}'
@@ -51,10 +52,13 @@ issuers as (
 
 ),
 
-tron_fees as (
+chain_fees as (
 
-    select block_date, stablecoin, avg_fee_usd_per_transfer
+    select 'tron' as chain, block_date, stablecoin, avg_fee_usd_per_transfer
     from {{ ref('int_tron__daily_fee_per_transfer') }}
+    union all
+    select 'ethereum' as chain, block_date, stablecoin, avg_fee_usd_per_transfer
+    from {{ ref('int_eth__daily_fee_per_transfer') }}
 
 ),
 
@@ -135,9 +139,8 @@ final as (
         cast(null as int64)                             as active_receiving_wallets,
         cast(null as float64)                           as stablecoin_balances_usd,
         cast(null as float64)                           as bridge_flow_usd,
-        if(m.blockchain_network = 'tron',
-           m.raw_transaction_count * tf.avg_fee_usd_per_transfer,
-           cast(null as float64))                       as network_fees_usd,
+        m.raw_transaction_count * cf.avg_fee_usd_per_transfer
+                                                        as network_fees_usd,
 
         -- review flags
         m.internal_exceeds_inflow,
@@ -168,9 +171,10 @@ final as (
         on e.entity_slug = m.entity_slug
     left join issuers as i
         on i.stablecoin = m.stablecoin
-    left join tron_fees as tf
-        on  tf.block_date = m.activity_date
-        and tf.stablecoin = m.stablecoin
+    left join chain_fees as cf
+        on  cf.chain = m.blockchain_network
+        and cf.block_date = m.activity_date
+        and cf.stablecoin = m.stablecoin
 
 )
 

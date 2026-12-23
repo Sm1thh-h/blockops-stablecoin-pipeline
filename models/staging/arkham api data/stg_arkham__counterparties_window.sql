@@ -30,6 +30,8 @@ select
     counterparty_entity_name,
     counterparty_entity_type,
     counterparty_label,
+    counterparty_deposit_service,
+    counterparty_is_user_address,
     counterparty_entity_id is not null      as counterparty_is_labelled,
     usd,
     transaction_count,

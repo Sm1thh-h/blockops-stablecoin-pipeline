@@ -8,8 +8,14 @@
   are taken at different times, so single days are noisy; the revenue uses the median premium
   for the pair over the window, and negative medians count as zero.
 
-  Who earns it is not known: it goes to whoever sells the stablecoin on the order book
-  (market makers, OTC desks, arbitrage traders), so earner_ownership is Unknown.
+  Who earns it: whoever sells the stablecoin on the order book (market makers, OTC desks,
+  arbitrage traders). Their names are not public, so the premium is split by a proxy: the
+  share of the exchange's outside stablecoin flow (in and out, own wallets left out) that
+  went to or came from foreign firms in fct_counterparty_flows. Sellers who bring USDT in
+  from Bybit, Bitfinex or Binance to sell it for rand show up there. That share is counted
+  as earned by offshore liquidity providers (Foreign); the rest stays Unknown, since the
+  unlabelled flow can be local desks or customers. Exchanges with no counterparty data keep
+  the whole premium as Unknown. One row per day, pair and earner group.
 
   Low / base / high:
     low   0
@@ -65,7 +71,9 @@ pair_median as (
     where daily_premium is not null
     group by 1, 2
 
-)
+),
+
+premium as (
 
 select
     d.activity_date,
@@ -96,3 +104,69 @@ left join pair_median as m
     and m.pair        = d.pair
 left join {{ ref('entity_registry') }} as r
     on r.entity_slug = d.entity_slug
+
+),
+
+foreign_share as (
+
+    select
+        entity_slug,
+        safe_divide(
+            sum(if(counterparty_region = 'foreign', usd, 0)),
+            sum(if(counterparty_region in ('foreign', 'african', 'unlabelled'), usd, 0))
+        )                                                   as foreign_flow_share
+    from {{ ref('fct_counterparty_flows') }}
+    group by 1
+
+),
+
+split as (
+
+    select
+        p.*,
+        coalesce(f.foreign_flow_share, 0)                   as foreign_flow_share
+    from premium as p
+    left join foreign_share as f
+        on f.entity_slug = p.exchange_slug
+
+)
+
+-- offshore liquidity providers
+select
+    activity_date, exchange_slug, exchange_name, exchange_ownership, pair, stablecoin, fiat,
+    volume_usd, close_price, reference_rate, daily_premium, median_premium,
+    concat('Offshore liquidity providers (', coalesce(exchange_name, exchange_slug), ' order book)')
+                                                            as earner_name,
+    'Foreign'                                               as earner_ownership,
+    value_chain_layer,
+    revenue_line,
+    foreign_flow_share                                      as earner_share,
+    'counterparty_foreign_flow_share'                       as earner_share_basis,
+    revenue_usd_low  * foreign_flow_share                   as revenue_usd_low,
+    revenue_usd_base * foreign_flow_share                   as revenue_usd_base,
+    revenue_usd_high * foreign_flow_share                   as revenue_usd_high,
+    confidence_rating,
+    assumption_version
+from split
+where foreign_flow_share > 0
+
+union all
+
+-- the rest: local desks, customers or unlabelled sellers
+select
+    activity_date, exchange_slug, exchange_name, exchange_ownership, pair, stablecoin, fiat,
+    volume_usd, close_price, reference_rate, daily_premium, median_premium,
+    earner_name,
+    earner_ownership,
+    value_chain_layer,
+    revenue_line,
+    1 - foreign_flow_share                                  as earner_share,
+    if(foreign_flow_share > 0, 'counterparty_remaining_share', 'no_counterparty_data')
+                                                            as earner_share_basis,
+    revenue_usd_low  * (1 - foreign_flow_share)             as revenue_usd_low,
+    revenue_usd_base * (1 - foreign_flow_share)             as revenue_usd_base,
+    revenue_usd_high * (1 - foreign_flow_share)             as revenue_usd_high,
+    confidence_rating,
+    assumption_version
+from split
+where foreign_flow_share < 1

@@ -409,3 +409,106 @@ seeds:
     columns:
       - name: usd_price
         data_tests: [not_null]
+
+  # ---------------------------------------------------------------------------
+  - name: counterparty_fee_assumptions
+    description: >
+      Fee rates for flows between registry entities and other firms (fct_counterparty_flows).
+      flow_direction is from the registry entity's side: in = received from the counterparty,
+      out = sent to it, both = either. Revenue = flow x conversion x rate.
+      Used by fct_counterparty_revenue_daily.
+    config:
+      column_types:
+        conversion_low: float64
+        conversion_base: float64
+        conversion_high: float64
+        rate_low_bps: float64
+        rate_base_bps: float64
+        rate_high_bps: float64
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "rate_low_bps <= rate_base_bps and rate_base_bps <= rate_high_bps"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "conversion_low <= conversion_base and conversion_base <= conversion_high and conversion_high <= 1"
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['counterparty_role', 'flow_direction']
+    columns:
+      - name: assumption_id
+        data_tests:
+          - unique
+          - not_null
+      - name: counterparty_role
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['exchange_venue', 'issuer']
+      - name: flow_direction
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['in', 'out', 'both']
+      - name: conversion_base
+        data_tests:
+          - not_null
+    # ---------------------------------------------------------------------------
+  - name: company_profiles
+    description: >
+      Company-level profile for every earner in fct_revenue_attribution (brief deliverable 3).
+      earner_name must match fct_revenue_attribution.earner_name exactly. Built from the
+      entity registry v1 sheet plus the Arkham counterparties found in November.
+      For the five firms in entity_registry, ownership follows that seed.
+    config:
+      column_types:
+        publicly_reported_revenue_usd: float64
+    columns:
+      - name: earner_name
+        data_tests: [unique, not_null]
+      - name: ownership_classification
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['African-owned', 'Foreign-owned', 'Decentralized protocol', 'Unknown']
+      - name: confidence
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['High', 'Medium', 'Low']
+    # ---------------------------------------------------------------------------
+  - name: service_layer_assumptions
+    description: >
+      Rates for the wallet/custody, infrastructure and compliance layers, which have no
+      on-chain trace of their own. Used by fct_service_layer_revenue_daily.
+      volume_basis: entity_outflow (Arkham outflow), entity_balance (Arkham daily balances),
+      adjusted_volume (fct_entity_stablecoin_daily), per_institution (one contract per entity).
+    config:
+      column_types:
+        rate_low: float64
+        rate_base: float64
+        rate_high: float64
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "rate_low <= rate_base and rate_base <= rate_high"
+    columns:
+      - name: assumption_id
+        data_tests: [unique, not_null]
+      - name: volume_basis
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['entity_outflow', 'entity_balance', 'adjusted_volume', 'per_institution']
+      - name: unit
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['bps', 'bps_per_year', 'usd_per_year']
+      - name: earner_ownership
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['African', 'Foreign', 'Decentralised', 'Unknown']
