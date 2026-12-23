@@ -146,7 +146,8 @@ measured_volume as (
 ),
 
 -- Monthly estimates spread evenly over their days. Skipped for any exchange that
--- has measured rows, so the same volume is never counted twice.
+-- has measured volume above zero, so the same volume is never counted twice. Pairs that
+-- only return zero rows (Quidax in November) do not count as measured.
 estimated_volume as (
 
     select
@@ -162,7 +163,7 @@ estimated_volume as (
     from {{ ref('exchange_volume_estimates') }} as e,
         unnest(generate_date_array(e.period_start, e.period_end)) as day
     where day between '{{ var("study_start_date") }}' and '{{ var("study_end_date") }}'
-      and e.entity_slug not in (select distinct entity_slug from measured_volume)
+      and e.entity_slug not in (select distinct entity_slug from measured_volume where volume_base > 0)
 
 ),
 

@@ -17,10 +17,13 @@ Usage:
   python pull_arkham_window_extras.py --dry-run
   python pull_arkham_window_extras.py balances counterparties
   python pull_arkham_window_extras.py balances --no-load      (backup files only)
+  python pull_arkham_window_extras.py counterparties --from-backup
+      (no API calls: reloads counterparties from the newest backup file per entity and flow)
 
 Credit costs for these two endpoints are not on Arkham's docs pages. Check your credit
 balance before and after a small run (one entity) to see what they cost.
 """
+import glob
 import json
 import os
 import sys
@@ -162,6 +165,10 @@ def flatten_counterparties(entity, query_flow, data, pulled_at):
                 "counterparty_entity_name": ent.get("name"),
                 "counterparty_entity_type": ent.get("type"),
                 "counterparty_label": label.get("name"),
+                # exchange that owns a deposit address (e.g. "bybit"); Arkham sets this
+                # on deposit addresses that have no arkhamEntity
+                "counterparty_deposit_service": addr.get("depositServiceID"),
+                "counterparty_is_user_address": addr.get("isUserAddress"),
                 "usd": cp.get("usd"),
                 "transaction_count": cp.get("transactionCount"),
                 "flow": cp.get("flow"),
@@ -197,6 +204,26 @@ def pull_counterparties(session, stamp):
     return rows, failures
 
 
+def counterparties_from_backup():
+    """Rebuild counterparty rows from the newest saved response per entity and flow."""
+    rows, missing = [], []
+    for entity in ENTITIES:
+        for flow in COUNTERPARTY_FLOWS:
+            files = sorted(glob.glob(os.path.join(
+                BACKUP_DIR, f"{entity}_counterparties_{flow}_{STUDY_START}_{STUDY_END}_*.json")))
+            if not files:
+                missing.append((entity, flow))
+                continue
+            with open(files[-1]) as f:
+                data = json.load(f)["data"]
+            stamp = files[-1].rsplit("_", 1)[1].removesuffix(".json")
+            pulled_at = datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).isoformat()
+            new = flatten_counterparties(entity, flow, data, pulled_at)
+            print(f"  backup {os.path.basename(files[-1])} -> {len(new)} rows")
+            rows += new
+    return rows, missing
+
+
 # ---------- BigQuery ----------
 
 BALANCE_SCHEMA = [
@@ -209,6 +236,7 @@ COUNTERPARTY_SCHEMA = [
     ("query_flow", "STRING"), ("chain", "STRING"), ("counterparty_address", "STRING"),
     ("counterparty_entity_id", "STRING"), ("counterparty_entity_name", "STRING"),
     ("counterparty_entity_type", "STRING"), ("counterparty_label", "STRING"),
+    ("counterparty_deposit_service", "STRING"), ("counterparty_is_user_address", "BOOL"),
     ("usd", "FLOAT64"), ("transaction_count", "INT64"), ("flow", "STRING"),
     ("pulled_at", "TIMESTAMP"),
 ]
@@ -233,7 +261,9 @@ def load(client, table, schema, rows, delete_sql, entities):
         if "Not found" not in str(exc):
             raise
     job = client.load_table_from_json(rows, table, job_config=bigquery.LoadJobConfig(
-        schema=fields, write_disposition="WRITE_APPEND"))
+        schema=fields, write_disposition="WRITE_APPEND",
+        # lets new columns be added to a table that already exists
+        schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION]))
     job.result()
     print(f"loaded {len(rows)} rows to {table}")
 
@@ -259,6 +289,19 @@ def main():
     if "counterparties" in parts:
         calls += len(ENTITIES) * len(COUNTERPARTY_FLOWS)
     print(f"Study window {STUDY_START} to {STUDY_END}")
+
+    if "--from-backup" in sys.argv:
+        rows, missing = counterparties_from_backup()
+        if missing:
+            print(f"no backup file for: {missing}")
+        if "--dry-run" in sys.argv or "--no-load" in sys.argv or not rows:
+            return
+        from google.cloud import bigquery
+        client = bigquery.Client(project=PROJECT)
+        loaded = sorted({r["entity_slug"] for r in rows})
+        load(client, COUNTERPARTY_TABLE, COUNTERPARTY_SCHEMA, rows, COUNTERPARTY_DELETE, loaded)
+        return
+
     print(f"{', '.join(parts)}: {calls} calls for {len(ENTITIES)} entities")
     if "--dry-run" in sys.argv:
         return
