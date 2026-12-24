@@ -256,4 +256,10 @@ models:
 
   - name: report_top_earners
     description: Top 20 earners, measured and estimated together (brief, question 5).
+    
+  - name: report_country_flows
+    description: Money into, out of and through each country (brief, question 1).
+
+  - name: report_country_use_cases
+    description: Use-case split per country and for all seven (brief, question 2).
 
