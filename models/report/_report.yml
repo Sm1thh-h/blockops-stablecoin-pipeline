@@ -5,7 +5,8 @@ models:
 
   - name: report_revenue_map
     description: >
-      Revenue map for the study window: layer x ownership, low, base and high.
+      Revenue map for the study window: layer x ownership, low, base and high, for the seven
+      countries. Measured companies plus country estimates.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -23,8 +24,12 @@ models:
         description: "High case for the study window, USD."
       - name: share_of_total_base
         description: "Share of total base revenue."
-      - name: base_per_100_usd_flow
-        description: "Base revenue in USD per $100 of adjusted on-chain flow at the registry companies."
+      - name: measured_base
+        description: "Part of revenue_base from companies with data (fct_revenue_attribution)."
+      - name: estimated_base
+        description: "Part of revenue_base from fct_country_revenue_estimate."
+      - name: base_per_100_usd_received
+        description: "Base revenue in USD per $100 of stablecoins received in the seven countries."
 
   - name: report_top_beneficiaries
     description: >
@@ -218,3 +223,16 @@ models:
         description: "Arkham outflow, number of transfers."
       - name: fact_outflow_count
         description: "Fact table outflow, number of transfers."
+
+  - name: report_revenue_by_country
+    description: >
+      Revenue by country for the study window: low, base, high, the measured and estimated
+      parts, and who earns it.
+    columns:
+      - name: country
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Nigeria', 'South Africa', 'Kenya', 'Ghana', 'Uganda', 'Tanzania', 'Egypt']

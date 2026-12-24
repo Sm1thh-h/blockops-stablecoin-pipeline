@@ -573,3 +573,102 @@ seeds:
           - accepted_values:
               arguments:
                 values: ['african', 'foreign', 'global', 'n/a']
+  - name: country_activity_benchmarks
+    description: >
+      Published yearly crypto inflows per country, and the assumptions that turn them into
+      stablecoin inflows for the study window. One row per country in the brief.
+      These are estimates, not on-chain measurements.
+      The activity factors are for 1-30 Nov 2026 only: update them if the study window changes.
+    config:
+      column_types:
+        crypto_received_usd_low: float64
+        crypto_received_usd_base: float64
+        crypto_received_usd_high: float64
+        benchmark_start: date
+        benchmark_end: date
+        stablecoin_share_low: float64
+        stablecoin_share_base: float64
+        stablecoin_share_high: float64
+        activity_factor_low: float64
+        activity_factor_base: float64
+        activity_factor_high: float64
+        activity_factor_start: date
+        activity_factor_end: date
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: >
+              crypto_received_usd_low <= crypto_received_usd_base
+              and crypto_received_usd_base <= crypto_received_usd_high
+              and stablecoin_share_low <= stablecoin_share_base
+              and stablecoin_share_base <= stablecoin_share_high
+              and activity_factor_low <= activity_factor_base
+              and activity_factor_base <= activity_factor_high
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "stablecoin_share_low > 0 and stablecoin_share_high <= 1"
+    columns:
+      - name: country
+        description: Same spelling as primary_operating_country in entity_registry.
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Nigeria', 'South Africa', 'Kenya', 'Ghana', 'Uganda', 'Tanzania', 'Egypt']
+      - name: crypto_received_usd_base
+        description: All crypto received in the benchmark year, USD. Not only stablecoins.
+      - name: crypto_received_basis
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['published', 'assumed']
+      - name: stablecoin_share_base
+        description: Share of crypto received that is stablecoins.
+      - name: stablecoin_share_basis
+        description: >
+          country_2024 = the country's own share, year to June 2024. regional_2024 = regional
+          average for the same year. assumed = judgement.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['country_2024', 'regional_2024', 'assumed']
+      - name: activity_factor_base
+        description: Activity in the study window compared with an average month of the benchmark year.
+      - name: confidence
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Medium', 'Low', 'Very low']
+
+  - name: country_revenue_assumptions
+    description: >
+      Rates that turn the unmeasured stablecoin inflow of each country into revenue.
+      country = 'all' applies to every country unless the country has its own row.
+    config:
+      column_types:
+        value_low: float64
+        value_base: float64
+        value_high: float64
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [assumption_id, country]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "value_low <= value_base and value_base <= value_high"
+    columns:
+      - name: assumption_id
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['converted_share', 'trading_fee_bps', 'fx_income_share', 'conversion_cost_bps', 'holding_days', 'usdt_share', 'network_fee_bps', 'payment_share', 'payment_fee_bps', 'exchange_african_share', 'exchange_foreign_share']
+      - name: country
+        data_tests:
+          - not_null
+      - name: confidence
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Medium', 'Low']

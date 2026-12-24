@@ -899,3 +899,50 @@ models:
         description: "First day of the study window."
       - name: window_end
         description: "Last day of the study window."
+  - name: fct_country_stablecoin_estimate
+    description: >
+      Estimated stablecoin inflow per country for the study window, low, base and high, next to
+      the inflow measured at labelled companies. Built from published benchmarks, so it is kept
+      apart from the measured marts and feeds no revenue figure.
+    columns:
+      - name: country
+        data_tests:
+          - unique
+          - not_null
+      - name: stablecoin_inflow_usd_base
+        description: "Base case, USD received in the study window."
+        data_tests:
+          - not_null
+      - name: measured_inflow_usd
+        description: "USDT and USDC received by labelled exchanges based in the country. Part of the estimate, never added to it. NULL = nothing measured."
+      - name: confidence_rating
+        description: "Medium, Low or Very low."
+  - name: fct_country_revenue_estimate
+    description: >
+      Estimated revenue on each country's stablecoin inflow that is not measured, by layer and
+      earner, for the whole study window. Add it to fct_revenue_attribution for the full map.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [country, value_chain_layer, revenue_line, earner_name]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "revenue_usd_low <= revenue_usd_base and revenue_usd_base <= revenue_usd_high"
+    columns:
+      - name: country
+        data_tests:
+          - not_null
+      - name: value_chain_layer
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Exchange, "Stablecoin Issuer", Network, "FX / off-ramp", Payments]
+      - name: earner_ownership
+        description: "Unknown where no source says who runs the exchanges, off-ramps or payment companies."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [African, Foreign, Decentralised, Unknown]
+      - name: revenue_usd_base
+        data_tests:
+          - not_null

@@ -7,9 +7,8 @@
   Source: int_arkham_entity_stablecoin_daily (Arkham histogram, labelled wallets only).
   Volumes are therefore a floor: wallets Arkham has not labelled are not in them.
 
-  Fields the project document asks for but the Arkham histogram cannot supply are kept as
-  typed NULL columns so this table keeps its shape when Allium or BigQuery data is added.
-  NULL means "not measured", never zero.
+  Active wallets and bridge flows come from the transfer fact table, for tron and ethereum
+  only. NULL means "not measured", never zero.
 
   network_fees_usd is filled for tron and ethereum: every on-chain transfer in the row (in,
   out and internal) x the average fee per stablecoin transfer on that chain that day.
@@ -52,6 +51,16 @@ issuers as (
 
 ),
 
+-- counted from single transfers, tron and ethereum only
+transfer_level as (
+
+    select
+        entity_slug, chain, stablecoin, activity_date,
+        active_sending_wallets, active_receiving_wallets, bridge_flow_usd
+    from {{ ref('int_entity_transfer_daily') }}
+
+),
+
 chain_fees as (
 
     select 'tron' as chain, block_date, stablecoin, avg_fee_usd_per_transfer
@@ -59,6 +68,20 @@ chain_fees as (
     union all
     select 'ethereum' as chain, block_date, stablecoin, avg_fee_usd_per_transfer
     from {{ ref('int_eth__daily_fee_per_transfer') }}
+
+),
+
+balances as (
+
+    -- end-of-day USDT/USDC held in the entity's labelled wallets (Arkham portfolio time series)
+    select
+        entity_slug,
+        chain,
+        stablecoin,
+        balance_date,
+        sum(balance_usd)                                as balance_usd
+    from {{ ref('stg_arkham__entity_balance_daily') }}
+    group by 1, 2, 3, 4
 
 ),
 
@@ -134,11 +157,13 @@ final as (
         if(e.primary_layer = 'Payments', m.inflow_usd + m.outflow_usd, null)
                                                         as payment_provider_flow_usd,
 
-        -- not available from the Arkham histogram (typed NULL, not zero)
-        cast(null as int64)                             as active_sending_wallets,
-        cast(null as int64)                             as active_receiving_wallets,
-        cast(null as float64)                           as stablecoin_balances_usd,
-        cast(null as float64)                           as bridge_flow_usd,
+        -- from the transfer fact table: outside wallets that sent to / received from the entity
+        -- that day. NULL on other chains and where the fact table has no transfer for the
+        -- entity. Wallets, not people, and daily counts cannot be added up over days.
+        tl.active_sending_wallets,
+        tl.active_receiving_wallets,
+        b.balance_usd                                   as stablecoin_balances_usd,
+        tl.bridge_flow_usd,
         m.raw_transaction_count * cf.avg_fee_usd_per_transfer
                                                         as network_fees_usd,
 
@@ -171,6 +196,16 @@ final as (
         on e.entity_slug = m.entity_slug
     left join issuers as i
         on i.stablecoin = m.stablecoin
+    left join balances as b
+        on  b.entity_slug = m.entity_slug
+        and b.chain = m.blockchain_network
+        and b.stablecoin = m.stablecoin
+        and b.balance_date = m.activity_date
+    left join transfer_level as tl
+        on  tl.entity_slug = m.entity_slug
+        and tl.chain = m.blockchain_network
+        and tl.stablecoin = m.stablecoin
+        and tl.activity_date = m.activity_date
     left join chain_fees as cf
         on  cf.chain = m.blockchain_network
         and cf.block_date = m.activity_date
