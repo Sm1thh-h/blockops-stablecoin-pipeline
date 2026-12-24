@@ -11,6 +11,8 @@
   Revenue = flow x conversion x rate, with one row of the counterparty_fee_assumptions seed
   per role and direction (direction is from the registry entity's side):
     issuer           Circle. in = mint (USDC received from Circle), out = redemption.
+    payment_provider owners whose company_profiles value_chain_role starts with Payments
+                     (BVNK, RedotPay, Coinsbuy, ...), both directions.
     exchange_venue   any other named owner (Bybit, Bitfinex, Binance, Luno, ...), both
                      directions. Conversion is the share of transfers that become a trade
                      on that exchange.
@@ -23,20 +25,26 @@
 with flows as (
 
     select
-        entity_slug,
-        entity_name,
-        window_start,
-        window_end,
-        flow,
-        chain,
-        counterparty_owner_id,
-        counterparty_owner_name,
-        counterparty_region,
-        region_basis,
-        usd,
-        if(counterparty_owner_id = 'circle', 'issuer', 'exchange_venue')   as counterparty_role
-    from {{ ref('fct_counterparty_flows') }}
-    where counterparty_region in ('african', 'foreign')
+        c.entity_slug,
+        c.entity_name,
+        c.window_start,
+        c.window_end,
+        c.flow,
+        c.chain,
+        c.counterparty_owner_id,
+        c.counterparty_owner_name,
+        c.counterparty_region,
+        c.region_basis,
+        c.usd,
+        case
+            when c.counterparty_owner_id = 'circle' then 'issuer'
+            when starts_with(p.value_chain_role, 'Payments') then 'payment_provider'
+            else 'exchange_venue'
+        end                                                                 as counterparty_role
+    from {{ ref('fct_counterparty_flows') }} as c
+    left join {{ ref('company_profiles') }} as p
+        on p.earner_name = c.counterparty_owner_name
+    where c.counterparty_region in ('african', 'foreign')
 
 ),
 
@@ -45,8 +53,11 @@ priced as (
     select
         f.*,
         a.assumption_id,
-        if(a.counterparty_role = 'issuer', 'Stablecoin Issuer', 'Liquidity / other exchanges')
-                                                                            as value_chain_layer,
+        case a.counterparty_role
+            when 'issuer' then 'Stablecoin Issuer'
+            when 'payment_provider' then 'Payments'
+            else 'Liquidity / other exchanges'
+        end                                                                 as value_chain_layer,
         a.revenue_line,
         a.confidence,
         f.usd * a.conversion_low  * a.rate_low_bps  / 10000                as revenue_low,

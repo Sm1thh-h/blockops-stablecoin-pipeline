@@ -1,0 +1,65 @@
+# Cleaned raw data. One model per source table.
+version: 2
+
+models:
+
+  - name: stg_arkham_histogram
+    description: >
+      Arkham daily transfer histogram, one row per company, chain, coin, direction and day.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, chain, stablecoin, flow, activity_date]
+
+  - name: stg_arkham_stablecoin_balances
+    description: >
+      Latest Arkham balance snapshot per company, chain and token in stablecoin_registry.
+
+  - name: stg_arkham__entity_balance_daily
+    description: >
+      End-of-day USDT/USDC balances from the Arkham portfolio time series.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, chain, stablecoin, balance_date]
+
+  - name: stg_arkham__counterparties_window
+    description: >
+      Largest counterparties of each company over the study window, from Arkham.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, flow, chain, counterparty_address]
+
+  - name: stg_eth__token_transfers
+    description: >
+      USDT/USDC transfers on ethereum, from the BigQuery public dataset.
+
+  - name: stg_eth__transaction
+    description: >
+      Gas fee of every successful ethereum transaction in the window, from the BigQuery public
+      dataset. Very large: always join, never select everything.
+
+  - name: stg_tron__stablecoin_transfers
+    description: >
+      USDT/USDC transfers on tron, decoded from the raw logs.
+
+  - name: stg_tron__tx_fees
+    description: >
+      Network fee of each tron stablecoin transaction.
+
+  - name: stg_exchange__daily_volume
+    description: >
+      Order-book volume per exchange, stablecoin pair and day, from the exchange APIs.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, pair, activity_date]
+
+  - name: stg_fx__reference_daily
+    description: >
+      Daily reference rate per currency against the US dollar.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [currency, rate_date]

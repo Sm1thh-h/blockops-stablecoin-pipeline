@@ -9,6 +9,7 @@ SELECT
     block_timestamp,
     block_number,
     transaction_hash,
+	log_index,
     from_address,
     to_address,
     token_address,

@@ -32,6 +32,7 @@ with volume as (
     from {{ ref('stg_exchange__daily_volume') }}
     where pair_type = 'stable_to_fiat'
       and close_price > 0
+	  and volume_usd > 0
 
 ),
 

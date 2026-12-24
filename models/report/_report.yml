@@ -1,0 +1,220 @@
+# Views that answer the questions in the brief. Read these first.
+version: 2
+
+models:
+
+  - name: report_revenue_map
+    description: >
+      Revenue map for the study window: layer x ownership, low, base and high.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [value_chain_layer, earner_ownership]
+    columns:
+      - name: value_chain_layer
+        description: "Layer of the value chain the revenue belongs to."
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+      - name: revenue_low
+        description: "Low case for the study window, USD."
+      - name: revenue_base
+        description: "Base case for the study window, USD."
+      - name: revenue_high
+        description: "High case for the study window, USD."
+      - name: share_of_total_base
+        description: "Share of total base revenue."
+      - name: base_per_100_usd_flow
+        description: "Base revenue in USD per $100 of adjusted on-chain flow at the registry companies."
+
+  - name: report_top_beneficiaries
+    description: >
+      Top 20 earners by base revenue.
+    columns:
+      - name: rank
+        description: "Rank by base revenue."
+        data_tests:
+          - unique
+          - not_null
+      - name: company
+        description: "Company name."
+      - name: ownership_classification
+        description: "African-owned, Foreign-owned, Decentralized protocol or Unknown."
+      - name: headquarters
+        description: "Country or city of the head office."
+      - name: value_chain_layer
+        description: "Layers the company earns in."
+      - name: revenue_low
+        description: "Low case for the study window, USD."
+      - name: revenue_base
+        description: "Base case for the study window, USD."
+      - name: revenue_high
+        description: "High case for the study window, USD."
+      - name: revenue_base_annual
+        description: "Base revenue as a yearly run-rate."
+      - name: share_of_total_base
+        description: "Share of total base revenue."
+      - name: flow_with_registry_usd
+        description: "Stablecoin flow with the registry companies."
+      - name: implied_take_rate_bps
+        description: "Base revenue / flow, in basis points."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+
+  - name: report_africa_vs_foreign_companies
+    description: >
+      Number of earners and revenue by ownership. Read it by revenue: the company count depends on
+      which counterparties Arkham has labelled.
+    columns:
+      - name: ownership_classification
+        description: "African-owned, Foreign-owned, Decentralized protocol or Unknown."
+      - name: companies
+        description: "Number of earners."
+      - name: material_companies
+        description: "Earners with at least 1% of base revenue."
+      - name: revenue_low
+        description: "Low case for the study window, USD."
+      - name: revenue_base
+        description: "Base case for the study window, USD."
+      - name: revenue_high
+        description: "High case for the study window, USD."
+      - name: share_of_total_base
+        description: "Share of total base revenue."
+
+  - name: report_leakage_by_region
+    description: >
+      Flow per company, direction and counterparty region.
+    columns:
+      - name: entity_name
+        description: "Company name."
+      - name: flow
+        description: "in or out, from the registry company's side."
+      - name: counterparty_region
+        description: "own_wallets, african, foreign or unlabelled."
+      - name: region_basis
+        description: "How the counterparty region was decided. Values starting with assumed_foreign should be reviewed."
+      - name: usd
+        description: "USD value."
+      - name: transactions
+        description: "Number of transactions."
+      - name: share_of_entity_flow
+        description: "Share of the company's total flow in that direction."
+
+  - name: report_counterparty_owner
+    description: >
+      Who each company sent to and received from, by owner.
+    columns:
+      - name: entity_name
+        description: "Company name."
+      - name: flow
+        description: "in or out, from the registry company's side."
+      - name: counterparty_owner
+        description: "Owner of the counterparty addresses."
+      - name: counterparty_region
+        description: "own_wallets, african, foreign or unlabelled."
+      - name: region_basis
+        description: "How the counterparty region was decided. Values starting with assumed_foreign should be reviewed."
+      - name: usd
+        description: "USD value."
+      - name: transactions
+        description: "Number of transactions."
+      - name: share_excl_own
+        description: "Share of the flow with outside parties. Null for the company's own wallets."
+
+  - name: report_top_foreign_counterparties
+    description: >
+      Counterparties counted as foreign only because Arkham names an owner that is in no registry.
+      Check it for African firms.
+    columns:
+      - name: counterparty_owner_id
+        description: "Owner id."
+      - name: counterparty_owner_name
+        description: "Owner name."
+      - name: region_basis
+        description: "How the counterparty region was decided. Values starting with assumed_foreign should be reviewed."
+      - name: usd
+        description: "USD value."
+      - name: transactions
+        description: "Number of transactions."
+
+  - name: report_use_case_split
+    description: >
+      Use-case split (brief: question 2) for the whole tron and ethereum market and for transfers
+      touching a labelled African company.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [scope, use_case]
+    columns:
+      - name: scope
+        description: "All tron and ethereum transfers, or African companies."
+      - name: use_case
+        description: "Mapping in fct_transfer_daily."
+      - name: transfers
+        description: "Number of transfers."
+      - name: raw_volume_usd
+        description: "All transfers."
+      - name: adjusted_volume_usd
+        description: "Transfers where is_adjusted_volume is true."
+      - name: share_of_raw
+        description: "Share of the raw volume in the scope."
+      - name: share_of_adjusted
+        description: "Share of the adjusted volume in the scope."
+      - name: average_transfer_usd
+        description: "Raw volume / transfers."
+
+  - name: report_raw_vs_adjusted
+    description: >
+      Raw against adjusted volume by chain and coin, and what each rule removed.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [chain, stablecoin, adjustment_reason]
+    columns:
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: adjustment_reason
+        description: "Rule that removed the volume. 'none' is the adjusted volume."
+      - name: transfers
+        description: "Number of transfers."
+      - name: volume_usd
+        description: "Volume in USD. USDT and USDC count as 1 USD."
+      - name: share_of_raw
+        description: "Share of raw volume."
+
+  - name: report_transfer_coverage
+    description: >
+      How much of each registry company the transfer fact table sees, next to Arkham. Read it
+      before using fact-table figures for a company.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, chain, stablecoin]
+    columns:
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: arkham_inflow_usd
+        description: "Arkham inflow, USD."
+      - name: fact_inflow_usd
+        description: "Fact table inflow, USD."
+      - name: inflow_coverage
+        description: "Fact table inflow / Arkham inflow."
+      - name: arkham_outflow_usd
+        description: "Arkham outflow, USD."
+      - name: fact_outflow_usd
+        description: "Fact table outflow, USD."
+      - name: outflow_coverage
+        description: "Fact table outflow / Arkham outflow."
+      - name: arkham_inflow_count
+        description: "Arkham inflow, number of transfers."
+      - name: fact_inflow_count
+        description: "Fact table inflow, number of transfers."
+      - name: arkham_outflow_count
+        description: "Arkham outflow, number of transfers."
+      - name: fact_outflow_count
+        description: "Fact table outflow, number of transfers."

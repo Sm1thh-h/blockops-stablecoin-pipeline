@@ -445,7 +445,7 @@ seeds:
           - not_null
           - accepted_values:
               arguments:
-                values: ['exchange_venue', 'issuer']
+                values: ['exchange_venue', 'issuer', 'payment_provider']
       - name: flow_direction
         data_tests:
           - accepted_values:
@@ -512,3 +512,64 @@ seeds:
           - accepted_values:
               arguments:
                 values: ['African', 'Foreign', 'Decentralised', 'Unknown']
+
+  # ---------------------------------------------------------------------------
+  - name: issuer_yield_assumptions
+    description: >
+      Yearly reserve yield for USDT and USDC, and the share of reserve income passed to
+      distributors. Set for one study window, because yields move with T-bill rates.
+      Used by fct_issuer_revenue_daily and fct_customer_float_revenue_daily.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [stablecoin, metric]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "rate_low <= rate_base and rate_base <= rate_high"
+    columns:
+      - name: metric
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['reserve_yield', 'distributor_share']
+
+  # ---------------------------------------------------------------------------
+  - name: tron_address_labels
+    description: >
+      Owners of tron addresses, from Dune Spellbook, DefiLlama and issuer pages.
+      address_hex is the lowercase 41-prefixed form used in the transfer tables.
+    columns:
+      - name: address_hex
+        data_tests: [unique, not_null]
+      - name: entity_name
+        data_tests: [not_null]
+      - name: region
+        description: Region of the company, never of the person using the wallet.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['african', 'foreign', 'global', 'n/a']
+
+  # ---------------------------------------------------------------------------
+  - name: evm_address_labels
+    description: >
+      Owners of ethereum addresses: exchanges, custodians and payment companies from Dune
+      Spellbook, plus issuers, bridges and DeFi contracts. Built by
+      ingestion/other_ingestion/build_evm_address_labels.py; rerun it to refresh the file.
+    columns:
+      - name: address
+        description: Lowercase, 0x-prefixed.
+        data_tests: [unique, not_null]
+      - name: entity_name
+        data_tests: [not_null]
+      - name: entity_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['exchange', 'payment_provider', 'custodian', 'issuer', 'mint_burn', 'bridge', 'dex_pool', 'defi', 'other']
+      - name: region
+        description: Region of the company, never of the person using the wallet.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['african', 'foreign', 'global', 'n/a']

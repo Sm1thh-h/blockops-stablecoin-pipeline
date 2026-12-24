@@ -1,0 +1,901 @@
+# The final tables: facts, the wallet registry and the revenue model.
+version: 2
+
+models:
+
+  - name: dim_entity_wallets
+    description: >
+      Entity registry at wallet level (brief: minimum data model). One row per chain and labelled
+      address on tron and ethereum.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [chain, wallet_address]
+    columns:
+      - name: chain
+        description: "tron or ethereum."
+      - name: wallet_address
+        description: "41-prefixed hex on tron, 0x-prefixed on ethereum, lowercase."
+        data_tests:
+          - not_null
+      - name: entity_key
+        description: "Company name in lowercase letters and digits only. Joins labels from different sources."
+      - name: entity_slug
+        description: "Slug in entity_registry. Null for companies outside the registry."
+      - name: entity_name
+        description: "Company name."
+        data_tests:
+          - not_null
+      - name: entity_type
+        description: "exchange, payment_provider, custodian, issuer, mint_burn, bridge, dex_pool, defi or other."
+        data_tests:
+          - not_null
+      - name: address_role
+        description: "wallet, deposit_address or inferred_collection_wallet."
+      - name: headquarters
+        description: "Country or city of the head office."
+      - name: operating_regions
+        description: "Countries or regions served, where known."
+      - name: primary_operating_country
+        description: "Only for registry companies."
+      - name: region
+        description: "african, foreign, global or n/a. Where the company is based, not who owns it or who uses the wallet."
+        data_tests:
+          - not_null
+      - name: region_assumed
+        description: "True when only Arkham names the company and it was assumed foreign."
+      - name: ownership_classification
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [African, Foreign, Decentralised, Unknown]
+      - name: label_source
+        description: "Where the label comes from."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+
+  - name: fct_stablecoin_transfers
+    description: >
+      Stablecoin transfer fact table (brief: minimum data model). One row per USDT/USDC transfer
+      on tron and ethereum in the study window. Large: always filter on block_date, or use
+      fct_transfer_daily. Uniqueness is checked in tests/assert_transfers_unique.sql.
+    columns:
+      - name: block_timestamp
+        description: "Time of the block (UTC)."
+      - name: block_date
+        description: "Day of the block (UTC). Partition column on the large tables, so filter on it."
+        data_tests:
+          - not_null
+      - name: chain
+        description: "tron or ethereum."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [tron, ethereum]
+      - name: transaction_hash
+        description: "Transaction id, as shown on Etherscan or Tronscan."
+      - name: log_index
+        description: "Position of the transfer event in the block or transaction. Makes each row unique."
+      - name: token_contract
+        description: "Contract of the coin that moved."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [USDT, USDC]
+      - name: issuer
+        description: "Company that issues the coin (Tether or Circle)."
+      - name: sender_address
+        description: "Address the coins left. Not always the wallet that signed."
+        data_tests:
+          - not_null
+      - name: receiver_address
+        description: "Address the coins reached."
+        data_tests:
+          - not_null
+      - name: sender_entity_slug
+        description: "Registry slug of the sender, if it is a registry company."
+      - name: receiver_entity_slug
+        description: "Registry slug of the receiver, if it is a registry company."
+      - name: sender_entity
+        description: "Company that owns the sending address. Null when unknown."
+      - name: receiver_entity
+        description: "Company that owns the receiving address. Null when unknown."
+      - name: sender_entity_type
+        description: "Type of the sending company."
+      - name: receiver_entity_type
+        description: "Type of the receiving company."
+      - name: sender_region
+        description: "african, foreign, global, n/a, or unattributed when the owner is unknown."
+      - name: receiver_region
+        description: "Same values as sender_region."
+      - name: sender_ownership
+        description: "Who owns the sending company."
+      - name: receiver_ownership
+        description: "Who owns the receiving company."
+      - name: amount_native
+        description: "Transfer size in the coin."
+      - name: amount_usd
+        description: "Transfer size in USD. USDT and USDC count as 1 USD."
+        data_tests:
+          - not_null
+      - name: network_fee_native
+        description: "Share of the transaction fee in TRX or ETH."
+      - name: network_fee_usd
+        description: "Share of the transaction fee in USD. Upper bound on tron."
+      - name: has_fee_row
+        description: "False when the transaction has no row in the fee table."
+      - name: transfers_in_tx
+        description: "USDT/USDC transfers in the same transaction."
+      - name: is_plain_transfer
+        description: "The sender signed the transaction itself and it holds one transfer. On ethereum it must also call the token contract directly."
+      - name: transfer_classification
+        description: "Type of transfer. The rules and their order are in the model file."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [internal_transfer, bridge, issuer_mint, issuer_redemption, payment_provider_flow, defi, exchange_to_exchange, exchange_deposit, exchange_withdrawal, other_labelled, unattributed_wallet, unattributed_contract]
+      - name: is_adjusted_volume
+        description: "True when the transfer counts towards adjusted volume."
+        data_tests:
+          - not_null
+      - name: adjustment_reason
+        description: "internal, mint_or_redemption, bridge, self_transfer, dust, routing_leg or high_frequency_sender. Null when the transfer counts."
+      - name: touches_african_entity
+        description: "True when either side is a labelled African company."
+      - name: confidence_rating
+        description: "Confidence in the labels: the weaker of the two sides, Low when neither is known."
+      - name: data_source
+        description: "Where the row comes from."
+
+  - name: fct_transfer_daily
+    description: >
+      Daily totals of fct_stablecoin_transfers. Reports read this table.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [block_date, chain, stablecoin, transfer_classification, adjustment_reason, size_band, african_entity]
+    columns:
+      - name: block_date
+        description: "Day of the block (UTC). Partition column on the large tables, so filter on it."
+        data_tests:
+          - not_null
+      - name: chain
+        description: "tron or ethereum."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: issuer
+        description: "Company that issues the coin (Tether or Circle)."
+      - name: transfer_classification
+        description: "Type of transfer. The rules and their order are in the model file."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [internal_transfer, bridge, issuer_mint, issuer_redemption, payment_provider_flow, defi, exchange_to_exchange, exchange_deposit, exchange_withdrawal, other_labelled, unattributed_wallet, unattributed_contract]
+      - name: use_case
+        description: "Transfer type mapped to the use cases in the brief. The mapping is in the model file."
+        data_tests:
+          - not_null
+      - name: is_adjusted_volume
+        description: "True when the rows count towards adjusted volume."
+      - name: adjustment_reason
+        description: "Rule that removed the transfers, or 'none'."
+      - name: size_band
+        description: "Transfer size group."
+      - name: african_entity
+        description: "African company involved, or 'none'. Two names when both sides are African."
+      - name: transfer_count
+        description: "Number of transfers."
+      - name: volume_usd
+        description: "Raw volume in USD."
+      - name: network_fees_usd
+        description: "Network fees in USD. Upper bound on tron."
+      - name: transfers_with_fee
+        description: "Transfers with a fee row."
+
+  - name: fct_transfer_revenue_attribution
+    description: >
+      Revenue attribution per transfer (brief: minimum data model). One row per transfer and
+      registry company. An allocation of daily revenue by transfer size, not fees charged on each
+      transfer. Use fct_revenue_attribution for totals.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [chain, transaction_hash, log_index, flow_entity_slug]
+    columns:
+      - name: block_date
+        description: "Day of the block (UTC). Partition column on the large tables, so filter on it."
+      - name: block_timestamp
+        description: "Time of the block (UTC)."
+      - name: chain
+        description: "tron or ethereum."
+      - name: transaction_hash
+        description: "Transaction id, as shown on Etherscan or Tronscan."
+      - name: log_index
+        description: "Position of the transfer event in the block or transaction. Makes each row unique."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: flow_entity_slug
+        description: "Registry company the transfer belongs to."
+        data_tests:
+          - not_null
+      - name: transfer_classification
+        description: "Type of transfer. The rules and their order are in the model file."
+      - name: amount_usd
+        description: "Transfer size in USD. USDT and USDC count as 1 USD."
+      - name: day_share
+        description: "Transfer size as a share of the company's outside transfers that day."
+      - name: issuer_income_estimate
+        description: "Share of the day's issuer reserve income, base case, USD."
+      - name: network_fee
+        description: "Measured network fee in USD, halved when both sides are registry companies."
+      - name: exchange_fee_estimate
+        description: "Share of the day's exchange fees, base case, USD."
+      - name: fx_spread_estimate
+        description: "Share of the day's FX premium, base case, USD."
+      - name: payment_processing_fee_estimate
+        description: "Share of the day's payment company fees, base case, USD."
+      - name: liquidity_fee_estimate
+        description: "Share of the day's fees earned by other exchanges and liquidity venues, base case, USD."
+      - name: wallet_or_custody_fee_estimate
+        description: "Share of the day's wallet and custody fees, base case, USD."
+      - name: infrastructure_fee_estimate
+        description: "Share of the day's infrastructure spend, base case, USD."
+      - name: compliance_fee_estimate
+        description: "Share of the day's compliance spend, base case, USD."
+      - name: african_revenue_estimate
+        description: "Share of the day's revenue earned by African companies, base case, USD."
+      - name: offshore_revenue_estimate
+        description: "Share of the day's revenue earned by foreign companies, base case, USD."
+      - name: unknown_owner_revenue_estimate
+        description: "Share of the day's revenue whose owner is not known, base case, USD."
+      - name: total_revenue_estimate_low
+        description: "Total allocated revenue without network fees, low case."
+      - name: total_revenue_estimate_base
+        description: "Total allocated revenue without network fees, base case."
+        data_tests:
+          - not_null
+      - name: total_revenue_estimate_high
+        description: "Total allocated revenue without network fees, high case."
+      - name: assumption_version
+        description: "Version of the assumption set, from the assumption_version variable."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+
+  - name: fct_entity_stablecoin_daily
+    description: >
+      Stablecoin market dataset (brief: deliverable 1). One row per registry company, chain,
+      stablecoin and day. Volumes come from wallets Arkham has labelled, so they are a floor.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, blockchain_network, stablecoin, period_covered]
+    columns:
+      - name: country
+        description: "Main operating country of the company, not of its customers."
+      - name: region
+        description: "Sub-Saharan Africa, North Africa or Unmapped."
+      - name: country_basis
+        description: "Where the country comes from."
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+        data_tests:
+          - not_null
+      - name: entity_name
+        description: "Company name."
+      - name: ownership_classification
+        description: "Ownership text from entity_registry."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: issuer
+        description: "Company that issues the coin (Tether or Circle)."
+      - name: blockchain_network
+        description: "Chain."
+      - name: chain_family
+        description: "evm, tron or solana."
+      - name: period_covered
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: period_grain
+        description: "Always day."
+      - name: raw_transaction_count
+        description: "All transfers, internal moves included."
+      - name: adjusted_transaction_count
+        description: "Transfers with outside parties."
+      - name: raw_volume_usd
+        description: "All volume, internal moves included."
+      - name: adjusted_volume_usd
+        description: "Volume with outside parties (in + out). Only internal moves are removed, so it is a looser measure than is_adjusted_volume in fct_stablecoin_transfers."
+        data_tests:
+          - not_null
+      - name: volume_adjustment_method
+        description: "What was removed to get adjusted volume."
+      - name: average_transaction_size_usd
+        description: "Adjusted volume / adjusted transactions."
+      - name: exchange_inflow_usd
+        description: "Inflow, for companies whose main layer is Exchange."
+      - name: exchange_outflow_usd
+        description: "Outflow, for companies whose main layer is Exchange."
+      - name: payment_provider_flow_usd
+        description: "In + out, for companies whose main layer is Payments."
+      - name: active_sending_wallets
+        description: "Distinct outside wallets that sent to the company that day. Wallets, not people. Do not add up over days."
+      - name: active_receiving_wallets
+        description: "Distinct outside wallets that received from the company that day. Wallets, not people. Do not add up over days."
+      - name: stablecoin_balances_usd
+        description: "End-of-day balance in labelled wallets (Arkham)."
+      - name: bridge_flow_usd
+        description: "USD moved between the company and known bridges. tron and ethereum only."
+      - name: network_fees_usd
+        description: "Transfers x average network fee that day. tron and ethereum only. Upper bound."
+      - name: internal_exceeds_inflow
+        description: "True when internal moves are larger than inflow, a sign of weak labels."
+      - name: large_transfer_profile
+        description: "True when the average transfer is above large_transfer_threshold_usd."
+      - name: data_source
+        description: "Where the row comes from."
+      - name: volume_basis
+        description: "What the volume covers."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: confidence_reason
+        description: "Why the rating was given."
+
+  - name: fct_revenue_attribution
+    description: >
+      Revenue map: every revenue line from every layer in one table. Add up revenue_usd_* for
+      totals.
+    columns:
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: value_chain_layer
+        description: "Exchange, Stablecoin Issuer, Network, FX / off-ramp, Liquidity / other exchanges, Payments, Wallet & custody, Infrastructure or Compliance."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Exchange, "Stablecoin Issuer", Network, "FX / off-ramp", "Liquidity / other exchanges", Payments, "Wallet & custody", Infrastructure, Compliance]
+      - name: revenue_line
+        description: "Type of revenue inside the layer."
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - not_null
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [African, Foreign, Decentralised, Unknown]
+      - name: flow_entity_slug
+        description: "Registry company whose activity produced the revenue. Not the earner."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: source_model
+        description: "Model the row comes from."
+
+  - name: fct_daily_revenue
+    description: >
+      Exchange layer: trading fees (order-book volume x maker + taker fee) and withdrawal fees
+      (withdrawals x flat fee), per registry exchange.
+    columns:
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+        data_tests:
+          - not_null
+      - name: entity_name
+        description: "Company name."
+      - name: ownership_classification
+        description: "Ownership text from entity_registry."
+      - name: headquarters
+        description: "Country or city of the head office."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: pair
+        description: "Trading pair, or not_applicable for withdrawals."
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: revenue_line
+        description: "withdrawal_fee or trading_fee."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [withdrawal_fee, trading_fee]
+      - name: volume_base
+        description: "Quantity the rate is applied to."
+      - name: volume_base_unit
+        description: "Unit of volume_base."
+      - name: rate_unit
+        description: "Unit of the rate."
+      - name: rate_low
+        description: "Fee rate used, in the unit in rate_unit, low case."
+      - name: rate_base
+        description: "Fee rate used, in the unit in rate_unit, base case."
+      - name: rate_high
+        description: "Fee rate used, in the unit in rate_unit, high case."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: rate_fee_market
+        description: "Country the fee source names."
+      - name: rate_status
+        description: "PUBLISHED, PUBLISHED_RANGE or ASSUMED."
+      - name: rate_source_url
+        description: "Source of the fee."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: volume_status
+        description: "Measured on-chain, measured on the order book, or an estimate."
+      - name: assumption_version
+        description: "Version of the assumption set, from the assumption_version variable."
+
+  - name: fct_issuer_revenue_daily
+    description: >
+      Issuer layer: reserve income Tether and Circle earn on coins held by registry companies
+      (balance x yearly yield / 365), split between the issuer and its distributors.
+    columns:
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - not_null
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - not_null
+      - name: value_chain_layer
+        description: "Layer of the value chain the revenue belongs to."
+      - name: revenue_line
+        description: "Type of revenue inside the layer."
+      - name: holding_entity_slug
+        description: "Registry company holding the coins."
+      - name: holding_entity_name
+        description: "Name of that company."
+      - name: holding_entity_ownership
+        description: "Ownership of that company."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: balance_usd_low
+        description: "Balance held, low case."
+      - name: balance_usd_base
+        description: "Balance held, base case."
+      - name: balance_usd_high
+        description: "Balance held, high case."
+      - name: yield_low
+        description: "Yearly reserve yield, low case."
+      - name: yield_base
+        description: "Yearly reserve yield, base case."
+      - name: yield_high
+        description: "Yearly reserve yield, high case."
+      - name: distributor_share_low
+        description: "Share of income passed to distributors, low case."
+      - name: distributor_share_base
+        description: "Share of income passed to distributors, base case."
+      - name: distributor_share_high
+        description: "Share of income passed to distributors, high case."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: balance_snapshot_at
+        description: "Time of the balance snapshot. Null for daily balances."
+      - name: balance_basis
+        description: "Daily balance, or one snapshot reused for every day."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: rate_source_urls
+        description: "Sources of the yields."
+      - name: assumption_version
+        description: "Version of the assumption set, from the assumption_version variable."
+
+  - name: fct_customer_float_revenue_daily
+    description: >
+      Issuer layer, second part: reserve income on coins held in outside tron wallets that
+      registry exchanges pay out to. A floor, always Low confidence.
+    columns:
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: value_chain_layer
+        description: "Layer of the value chain the revenue belongs to."
+      - name: revenue_line
+        description: "Type of revenue inside the layer."
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - not_null
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - not_null
+      - name: flow_entity_slug
+        description: "Registry company whose activity produced the revenue. Not the earner."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: float_usd
+        description: "Coins held in those wallets."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+
+  - name: fct_fx_premium_daily
+    description: >
+      FX layer: what buyers pay for USDT/USDC in local currency above the reference rate, split
+      between offshore sellers and sellers whose location is unknown.
+    columns:
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: exchange_slug
+        description: "Exchange where the trade happened."
+      - name: exchange_name
+        description: "Exchange name."
+      - name: exchange_ownership
+        description: "Ownership of the exchange. Not of the earner."
+      - name: pair
+        description: "Trading pair."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: fiat
+        description: "Local currency."
+      - name: volume_usd
+        description: "Volume in USD. USDT and USDC count as 1 USD."
+      - name: close_price
+        description: "Closing price on the exchange, local currency per coin."
+      - name: reference_rate
+        description: "Reference rate, local currency per USD."
+      - name: daily_premium
+        description: "close_price / reference_rate - 1. Noisy on single days."
+      - name: median_premium
+        description: "Median daily premium of the pair over the window. Used for revenue."
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - not_null
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - not_null
+      - name: value_chain_layer
+        description: "Layer of the value chain the revenue belongs to."
+      - name: revenue_line
+        description: "Type of revenue inside the layer."
+      - name: earner_share
+        description: "Share of the premium given to this earner."
+      - name: earner_share_basis
+        description: "How the share was set."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: assumption_version
+        description: "Version of the assumption set, from the assumption_version variable."
+
+  - name: fct_counterparty_flows
+    description: >
+      Leakage view: who each registry company sent USDT/USDC to and received it from in the study
+      window. One row per company, direction, chain and counterparty address. Arkham returns only
+      the largest counterparties.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, flow, chain, counterparty_address]
+    columns:
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+        data_tests:
+          - not_null
+      - name: entity_name
+        description: "Company name."
+      - name: entity_ownership
+        description: "Ownership of the registry company."
+      - name: window_start
+        description: "First day of the study window."
+      - name: window_end
+        description: "Last day of the study window."
+      - name: flow
+        description: "in or out, from the registry company's side."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [in, out]
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: counterparty_address
+        description: "Address on the other side."
+      - name: counterparty_entity_id
+        description: "Arkham id of the owner."
+      - name: counterparty_entity_name
+        description: "Arkham name of the owner."
+      - name: counterparty_entity_type
+        description: "Arkham type of the owner."
+      - name: counterparty_label
+        description: "Arkham label of the address."
+      - name: counterparty_deposit_service
+        description: "Exchange that owns the address when it is a customer deposit address."
+      - name: counterparty_owner_id
+        description: "Owner after combining the entity, deposit service and label."
+      - name: counterparty_owner_name
+        description: "Name of that owner."
+      - name: owner_basis
+        description: "Which of the three named the owner."
+      - name: counterparty_region
+        description: "own_wallets, african, foreign or unlabelled."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [own_wallets, african, foreign, unlabelled]
+      - name: region_basis
+        description: "How the counterparty region was decided. Values starting with assumed_foreign should be reviewed."
+      - name: usd
+        description: "USD value."
+      - name: transaction_count
+        description: "Number of transactions."
+      - name: share_of_entity_flow
+        description: "Share of the company's total flow in that direction."
+      - name: data_source
+        description: "Where the row comes from."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+
+  - name: fct_counterparty_revenue_daily
+    description: >
+      Fees other firms earn on their flows with registry companies: other exchanges, payment
+      companies and Circle. Window flows are spread evenly over the days.
+    columns:
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: value_chain_layer
+        description: "Layer of the value chain the revenue belongs to."
+      - name: revenue_line
+        description: "Type of revenue inside the layer."
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - not_null
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - not_null
+      - name: counterparty_owner_id
+        description: "Owner id from fct_counterparty_flows."
+      - name: region_basis
+        description: "How the counterparty region was decided. Values starting with assumed_foreign should be reviewed."
+      - name: flow_entity_slug
+        description: "Registry company whose activity produced the revenue. Not the earner."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: flow_usd
+        description: "Flow the fee is applied to."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: data_source
+        description: "Where the row comes from."
+
+  - name: fct_service_layer_revenue_daily
+    description: >
+      Wallet and custody, infrastructure and compliance layers. They leave no trace on-chain, so
+      every line is an assumed rate or contract size. Earners are not named.
+    columns:
+      - name: activity_date
+        description: "Day (UTC)."
+        data_tests:
+          - not_null
+      - name: assumption_id
+        description: "Row in service_layer_assumptions."
+      - name: value_chain_layer
+        description: "Layer of the value chain the revenue belongs to."
+      - name: revenue_line
+        description: "Type of revenue inside the layer."
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - not_null
+      - name: earner_ownership
+        description: "African, Foreign, Decentralised or Unknown."
+        data_tests:
+          - not_null
+      - name: flow_entity_slug
+        description: "Registry company whose activity produced the revenue. Not the earner."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: volume_basis
+        description: "What the rate is applied to."
+      - name: base_usd
+        description: "Quantity the rate is applied to (1 for a contract per company)."
+      - name: revenue_usd_low
+        description: "Low case, USD."
+      - name: revenue_usd_base
+        description: "Base case, USD."
+        data_tests:
+          - not_null
+      - name: revenue_usd_high
+        description: "High case, USD."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+
+  - name: fct_company_revenue
+    description: >
+      Company analysis (brief: deliverable 3). One row per earner for the study window, with its
+      profile.
+    columns:
+      - name: earner_name
+        description: "Company or group that earns the revenue."
+        data_tests:
+          - unique
+          - not_null
+      - name: company_name
+        description: "Name from company_profiles."
+      - name: company_type
+        description: "Type of company."
+      - name: value_chain_role
+        description: "Role in the value chain."
+      - name: revenue_layers
+        description: "Layers the company earns in."
+      - name: headquarters
+        description: "Country or city of the head office."
+      - name: ownership_classification
+        description: "African-owned, Foreign-owned, Decentralized protocol or Unknown."
+      - name: attribution_ownership
+        description: "Ownership used in the revenue model."
+      - name: ownership_mismatch
+        description: "True when the profile and the revenue model disagree."
+      - name: african_presence
+        description: "African markets served."
+      - name: stablecoins_supported
+        description: "Coins supported."
+      - name: networks_supported
+        description: "Chains supported."
+      - name: flow_entities
+        description: "Registry companies the revenue comes from."
+      - name: flow_with_registry_usd
+        description: "Stablecoin flow with the registry companies. Null for issuers, networks and FX."
+      - name: implied_take_rate_bps
+        description: "Base revenue / flow. A check on the assumptions."
+      - name: revenue_low_window
+        description: "Revenue in the study window, low case."
+      - name: revenue_base_window
+        description: "Revenue in the study window, base case."
+        data_tests:
+          - not_null
+      - name: revenue_high_window
+        description: "Revenue in the study window, high case."
+      - name: revenue_low_annual
+        description: "Window revenue x 365 / days in the window, low case. A run-rate, not a forecast."
+      - name: revenue_base_annual
+        description: "Window revenue x 365 / days in the window, base case. A run-rate, not a forecast."
+      - name: revenue_high_annual
+        description: "Window revenue x 365 / days in the window, high case. A run-rate, not a forecast."
+      - name: share_of_total_base
+        description: "Share of total base revenue."
+      - name: publicly_reported_revenue_usd
+        description: "Reported revenue, where available."
+      - name: reported_revenue_period
+        description: "Period of the reported revenue."
+      - name: profile_missing
+        description: "True when company_profiles has no row for the earner."
+      - name: confidence_rating
+        description: "The weakest rating among the earner's revenue lines."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [High, Medium, Low]
+      - name: profile_confidence
+        description: "Confidence in the profile."
+      - name: profile_source
+        description: "Source of the profile."
+      - name: window_start
+        description: "First day of the study window."
+      - name: window_end
+        description: "Last day of the study window."

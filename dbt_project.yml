@@ -49,6 +49,18 @@ seeds:
       +column_types:
         address_base58: string
         address_hex: string
+    evm_address_labels:
+      +column_types:
+        address: string
 vars:
   study_start_date: '2026-11-01'
   study_end_date: '2026-11-30'
+
+  # transfer fact table: 'all' keeps every USDT/USDC transfer, 'labelled' keeps only
+  # transfers with a known company on at least one side (much smaller and cheaper)
+  transfer_scope: 'all'
+
+  # adjusted-volume rules used by fct_stablecoin_transfers
+  adjusted_min_transfer_usd: 0.01            # smaller transfers are treated as dust or spam
+  adjusted_max_sender_transfers: 1000        # an unlabelled sender at or above both limits in the
+  adjusted_max_sender_volume_usd: 10000000   # study window is treated as a bot or unknown service
