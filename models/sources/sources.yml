@@ -18,7 +18,6 @@ sources:
     database: blockops-stablecoin-africa
     schema: raw_arkham
     tables:
-      - name: entities_raw
       - name: entity_endpoints_raw
       - name: entity_transfers_raw
       - name: entity_counterparties_window

@@ -1,0 +1,11 @@
+benchmark_id,source,scope_chain,scope_stablecoins,volume_basis,volume_usd,period_label,period_days,confidence,notes,source_url
+eth_raw_oct_2026,The Block,ethereum,USDT + USDC,raw,2515500000000,Oct 2026,31,Medium,USDC $1.62T plus USDT $895.5bn. Record month.,https://startupfortune.com/ethereum-stablecoin-transfers-hit-a-record-282-trillion-in-october/
+eth_raw_sep_2026,The Block,ethereum,all stablecoins,raw,1940000000000,Sep 2026,30,Medium,Includes coins that the pipeline does not cover.,https://startupfortune.com/ethereum-stablecoin-transfers-hit-a-record-282-trillion-in-october/
+tron_raw_q3_2026,Token Terminal,tron,all stablecoins,raw,2180000000000,Q3 2026,92,Medium,Almost all USDT.,https://crypto.news/tron-q3-2026-usdt-ethereum-stablecoin-supply/
+artemis_raw_feb_2026,Artemis,all,all stablecoins,raw,7200000000000,30 days in Feb 2026,30,Low,Quoted second hand. Artemis is retiring its API and many metrics on 21 Dec 2026.,https://www.spark.money/research/stablecoin-seven-trillion-monthly-settlement
+visa_raw_nov_2026,Visa Onchain Analytics,all,all stablecoins,raw,4302215937352,Nov 2026,30,High,Read at source on 24 Dec 2026. Visa total = adjusted plus unadjusted volume.,https://visaonchainanalytics.com/transactions
+visa_adjusted_nov_2026,Visa Onchain Analytics,all,all stablecoins,adjusted,348463957255,Nov 2026,30,High,"Read at source on 24 Dec 2026, after the Sep 2026 label update.",https://visaonchainanalytics.com/transactions
+visa_adjusted_tron_nov_2026,Visa Onchain Analytics,tron,all stablecoins,adjusted,240197917955,Nov 2026,30,High,Read at source on 24 Dec 2026. Visa does not show raw volume by chain.,https://visaonchainanalytics.com/transactions
+visa_adjusted_eth_nov_2026,Visa Onchain Analytics,ethereum,all stablecoins,adjusted,49510850928,Nov 2026,30,High,Read at source on 24 Dec 2026. Visa does not show raw volume by chain.,https://visaonchainanalytics.com/transactions
+allium_raw_9m_2026,Allium,all,all stablecoins,raw,97900000000000,Jan to Sep 2026,273,High,Read at source.,https://www.allium.so/reports/state-of-stablecoins-and-payments-q3-2026
+allium_adjusted_9m_2026,Allium,all,all stablecoins,adjusted,2400000000000,Jan to Sep 2026,273,High,Read at source. Much stricter than Visa: also removes exchange and DeFi flows.,https://www.allium.so/reports/state-of-stablecoins-and-payments-q3-2026

@@ -1,0 +1,43 @@
+owner_view,country,value_chain_layer,african_share,foreign_share,local_trader_share,confidence,basis,source_url,notes
+before,Nigeria,Exchange,0.5,0.5,0,Medium,Chainalysis 2026,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,"Domestic platforms took about half of exchange inflows ($6.22bn), year to June 2026."
+before,Nigeria,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+before,South Africa,Exchange,0,0,0,Low,No source,,No source on who earns it.
+before,South Africa,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+before,Kenya,Exchange,0,0,0,Low,No source,,No source on who earns it.
+before,Kenya,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+before,Ghana,Exchange,0,0,0,Low,No source,,No source on who earns it.
+before,Ghana,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+before,Uganda,Exchange,0,0,0,Low,No source,,No source on who earns it.
+before,Uganda,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+before,Tanzania,Exchange,0,0,0,Low,No source,,No source on who earns it.
+before,Tanzania,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+before,Egypt,Exchange,0,1,0,Low,No source: assumption,,No licensed or local exchange. Every platform open to Egyptians is foreign.
+before,Egypt,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+supported,Nigeria,Exchange,0.5,0.5,0,Medium,Chainalysis 2026,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,"Domestic platforms took about half of exchange inflows ($6.22bn), year to June 2026."
+supported,Nigeria,FX / off-ramp,0,0,0.5,Low,"Chainalysis 2026; The Cowrie, June 2026",https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://thecowriereport.com/stablecoins-crypto/bybit-kucoin-p2p-nigeria,"On foreign platforms naira is traded person to person, paid into Nigerian bank accounts, so that half goes to local traders. The local-exchange half stays Unknown: the sellers on those order books are not public."
+supported,South Africa,Exchange,0,0,0,Low,No source,,No source on who earns it.
+supported,South Africa,FX / off-ramp,0,0,0,Low,No source,,No source on who earns it.
+supported,Kenya,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://p2p.army/en/p2p/fiats/KES,"Foreign share uses Nigeria's 2025 figure (27% domestic, 73% foreign) as a proxy. Every P2P platform listed for this currency is foreign. The rest stays Unknown."
+supported,Kenya,FX / off-ramp,0,0,0,Low,No source,,"P2P traders are active, but payout companies also convert and their share is not published."
+supported,Ghana,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://p2p.army/en/p2p/fiats/GHS,"Foreign share uses Nigeria's 2025 figure (27% domestic, 73% foreign) as a proxy. Every P2P platform listed for this currency is foreign. The rest stays Unknown."
+supported,Ghana,FX / off-ramp,0,0,0,Low,No source,,"P2P traders are active, but payout companies also convert and their share is not published."
+supported,Uganda,Exchange,0,0,0,Low,No source,,No source on who earns it.
+supported,Uganda,FX / off-ramp,0,0,0,Low,No source,,"P2P traders are active, but payout companies also convert and their share is not published."
+supported,Tanzania,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://p2p.army/en/p2p/fiats/TZS,"Foreign share uses Nigeria's 2025 figure (27% domestic, 73% foreign) as a proxy. Every P2P platform listed for this currency is foreign. The rest stays Unknown."
+supported,Tanzania,FX / off-ramp,0,0,0,Low,No source,,"P2P traders are active, but payout companies also convert and their share is not published."
+supported,Egypt,Exchange,0,1,0,Medium,"Datawallet, October 2026; P2P Army",https://www.datawallet.com/crypto/best-crypto-exchanges-egypt ; https://p2p.army/en/p2p/fiats/EGP,No licensed or local exchange. Every platform open to Egyptians is foreign.
+supported,Egypt,FX / off-ramp,0,0,1,Low,"Datawallet, October 2026",https://www.datawallet.com/crypto/best-crypto-exchanges-egypt,"Users trade pounds with other individuals, through InstaPay, Vodafone Cash or a bank transfer."
+wide,Nigeria,Exchange,0.5,0.5,0,Medium,Chainalysis 2026,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,"Domestic platforms took about half of exchange inflows ($6.22bn), year to June 2026."
+wide,Nigeria,FX / off-ramp,0.5,0,0.5,Low,"Chainalysis 2026; The Cowrie, June 2026",https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://thecowriereport.com/stablecoins-crypto/bybit-kucoin-p2p-nigeria,"On foreign platforms naira is traded person to person, paid into Nigerian bank accounts, so that half goes to local traders. Assumes local exchanges keep the spread on the other half."
+wide,South Africa,Exchange,0,0,0,Low,No source,,No source on who earns it.
+wide,South Africa,FX / off-ramp,0,0.74,0,Low,VALR Nov 2026 flows,,Assumes other South African sellers bring stablecoins in from abroad as often as at VALR (74% of outside flow).
+wide,Kenya,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://p2p.army/en/p2p/fiats/KES,"Foreign share uses Nigeria's 2025 figure (27% domestic, 73% foreign) as a proxy. Every P2P platform listed for this currency is foreign. The rest stays Unknown."
+wide,Kenya,FX / off-ramp,0,0,0.73,Low,Exchange share as a proxy,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,Assumes the foreign-platform share is all person to person.
+wide,Ghana,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://p2p.army/en/p2p/fiats/GHS,"Foreign share uses Nigeria's 2025 figure (27% domestic, 73% foreign) as a proxy. Every P2P platform listed for this currency is foreign. The rest stays Unknown."
+wide,Ghana,FX / off-ramp,0,0,0.73,Low,Exchange share as a proxy,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,Assumes the foreign-platform share is all person to person.
+wide,Uganda,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,Nigeria's 2025 figure as a proxy. No platform data for this currency.
+wide,Uganda,FX / off-ramp,0,0,0.73,Low,Exchange share as a proxy,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,Assumes the foreign-platform share is all person to person.
+wide,Tanzania,Exchange,0,0.73,0,Low,Chainalysis 2026 (Nigeria 2025) as a proxy; P2P Army,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/ ; https://p2p.army/en/p2p/fiats/TZS,"Foreign share uses Nigeria's 2025 figure (27% domestic, 73% foreign) as a proxy. Every P2P platform listed for this currency is foreign. The rest stays Unknown."
+wide,Tanzania,FX / off-ramp,0,0,0.73,Low,Exchange share as a proxy,https://www.chainalysis.com/blog/sub-saharan-africa-crypto-adoption-2026/,Assumes the foreign-platform share is all person to person.
+wide,Egypt,Exchange,0,1,0,Medium,"Datawallet, October 2026; P2P Army",https://www.datawallet.com/crypto/best-crypto-exchanges-egypt ; https://p2p.army/en/p2p/fiats/EGP,No licensed or local exchange. Every platform open to Egyptians is foreign.
+wide,Egypt,FX / off-ramp,0,0,1,Low,"Datawallet, October 2026",https://www.datawallet.com/crypto/best-crypto-exchanges-egypt,"Users trade pounds with other individuals, through InstaPay, Vodafone Cash or a bank transfer."

@@ -1,0 +1,2 @@
+country,outflow_ratio_low,outflow_ratio_base,outflow_ratio_high,source,source_url,confidence,notes
+all,0.95,0.98,1.06,"BIS Working Paper 1265, table 2, Jul 2023 to Jun 2024",https://www.bis.org/publications/working-paper-1265-defiying-gravity-empirical-analysis-cross-border-bitcoin-ether-and-stablecoin-flows.pdf,Low,"Stablecoins sent / stablecoins received. Base is USDT in Turkey, Russia and Vietnam together (0.98). High is the highest country in the table (1.06, US). Low is judgement: the lowest in the table is 0.98. No African country is published."
