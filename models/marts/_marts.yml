@@ -946,3 +946,30 @@ models:
       - name: revenue_usd_base
         data_tests:
           - not_null
+  - name: fct_country_stablecoin_flows
+    description: Stablecoins into, out of and through each country in the study window. One row per country.
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+      - name: outflow_usd_base
+        data_tests: [not_null]
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "outflow_usd_low <= outflow_usd_base and outflow_usd_base <= outflow_usd_high"
+
+  - name: fct_country_use_case_estimate
+    description: Estimated use of the stablecoins received. One row per country and use case.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [country, use_case]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "share_low <= share_base + 0.000001 and share_base <= share_high + 0.000001 and share_low >= 0"
+    columns:
+      - name: use_case
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['exchange_and_defi', 'business_payments', 'cross_border_remittance', 'cross_border_other', 'domestic_p2p', 'own_wallet']

@@ -764,3 +764,29 @@ seeds:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [country, platform]
+
+  - name: country_outflow_assumptions
+    description: Stablecoins sent / stablecoins received, used where outflow is not measured.
+    config:
+      column_types:
+        outflow_ratio_low: float64
+        outflow_ratio_base: float64
+        outflow_ratio_high: float64
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+
+  - name: use_case_assumptions
+    description: Published shares of value received by use. country = 'all' applies unless the country has its own row.
+    config:
+      column_types:
+        share_low: float64
+        share_base: float64
+        share_high: float64
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [country, use_case]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "share_low <= share_base and share_base <= share_high"
