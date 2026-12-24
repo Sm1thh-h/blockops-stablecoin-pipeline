@@ -672,3 +672,95 @@ seeds:
           - accepted_values:
               arguments:
                 values: ['Medium', 'Low']
+
+  - name: comparison_markets
+    description: >
+      The seven African countries and nine comparison markets in Latin America and Southeast Asia.
+      Crypto received is Chainalysis, July 2025 to June 2026, the same report as
+      country_activity_benchmarks. African rows leave those columns empty and read them from there.
+      Singapore is left out because it is an institutional trading hub.
+    config:
+      column_types:
+        gdp_usd_2025: float64
+        population_2025: float64
+        conversion_cost_bps: float64
+        local_exchange_share: float64
+        crypto_received_usd: float64
+        stablecoin_share_low: float64
+        stablecoin_share_base: float64
+        stablecoin_share_high: float64
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: >
+              market_group = 'Africa' or (
+              stablecoin_share_low <= stablecoin_share_base
+              and stablecoin_share_base <= stablecoin_share_high
+              and crypto_received_usd > 0)
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+      - name: market_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Africa', 'Latin America', 'Southeast Asia']
+      - name: conversion_cost_bps
+        description: Median one-way cost of a $10,000 stablecoin payout, July to September 2026 (Borderless).
+      - name: local_exchange_share
+        description: Share of exchange inflows received by domestic exchanges. NULL = not published.
+
+  - name: global_volume_benchmarks
+    description: >
+      Published stablecoin transfer volumes used to check the pipeline totals. Only Visa is for
+      November 2026, and the sources define adjusted volume differently.
+    config:
+      column_types:
+        volume_usd: float64
+        period_days: int64
+    columns:
+      - name: benchmark_id
+        data_tests: [unique, not_null]
+      - name: volume_basis
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['raw', 'adjusted']
+
+  - name: revenue_owner_shares
+    description: >
+      Who earns the estimated trading fees and conversion spread. The revenue map uses the
+      'supported' view; 'before' and 'wide' are only for report_ownership_shares.
+      What the three shares leave over is Unknown.
+    config:
+      column_types:
+        african_share: float64
+        foreign_share: float64
+        local_trader_share: float64
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [owner_view, country, value_chain_layer]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "african_share + foreign_share + local_trader_share <= 1"
+    columns:
+      - name: owner_view
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['before', 'supported', 'wide']
+
+  - name: p2p_platform_activity
+    description: >
+      Activity of P2P platforms per currency on one day (P2P Army). Counts changes in ads, not
+      trades, so it is only a rough guide to market share.
+    config:
+      column_types:
+        activity_24h: int64
+        ads: int64
+        read_date: date
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [country, platform]

@@ -39,6 +39,7 @@ by_country as (
         sum(if(earner_ownership = 'African', revenue_usd_base, 0))       as african_base,
         sum(if(earner_ownership = 'Foreign', revenue_usd_base, 0))       as foreign_base,
         sum(if(earner_ownership = 'Decentralised', revenue_usd_base, 0)) as network_base,
+        sum(if(earner_ownership = 'Local P2P traders', revenue_usd_base, 0)) as local_trader_base,
         sum(if(earner_ownership = 'Unknown', revenue_usd_base, 0))       as unknown_base
     from revenue
     group by 1
@@ -56,6 +57,7 @@ select
     round(b.african_base)                                   as african_base,
     round(b.foreign_base)                                   as foreign_base,
     round(b.network_base)                                   as network_base,
+    round(b.local_trader_base)                              as local_trader_base,
     round(b.unknown_base)                                   as unknown_base,
     round(c.stablecoin_inflow_usd_base)                     as inflow_base_usd,
     round(safe_divide(b.base, c.stablecoin_inflow_usd_base) * 100, 4)

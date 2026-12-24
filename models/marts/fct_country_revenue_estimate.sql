@@ -17,6 +17,10 @@
     transfer_fees      inflow x network fee
     payment_fees       inflow x payment share x processing fee
   Rates are in the country_revenue_assumptions and issuer_yield_assumptions seeds.
+  Who earns the trading fee and the conversion spread comes from revenue_owner_shares
+  (owner_view = 'supported'). The foreign part of the fee is split between named platforms by
+  their P2P activity, a one-day reading, where p2p_platform_activity has the country.
+  Local P2P traders are individuals, so they are kept apart from African companies.
   Wallet, infrastructure and compliance fees are left out: they are charged per company, and
   the number of companies in each country is not known.
 
@@ -76,7 +80,7 @@ rates as (
         scenario
         {% for a in ['converted_share', 'trading_fee_bps', 'fx_income_share', 'conversion_cost_bps',
                      'holding_days', 'usdt_share', 'network_fee_bps', 'payment_share',
-                     'payment_fee_bps', 'exchange_african_share', 'exchange_foreign_share'] %}
+                     'payment_fee_bps'] %}
         , max(if(assumption_id = '{{ a }}', assumption_value, null)) as {{ a }}
         {% endfor %}
     from picked
@@ -124,10 +128,36 @@ volume_proxies as (
 
 ),
 
+owners as (
+
+    select
+        country,
+        max(if(value_chain_layer = 'Exchange', african_share, 0))           as fee_african,
+        max(if(value_chain_layer = 'Exchange', foreign_share, 0))           as fee_foreign,
+        max(if(value_chain_layer = 'FX / off-ramp', african_share, 0))      as fx_african,
+        max(if(value_chain_layer = 'FX / off-ramp', foreign_share, 0))      as fx_foreign,
+        max(if(value_chain_layer = 'FX / off-ramp', local_trader_share, 0)) as fx_trader
+    from {{ ref('revenue_owner_shares') }}
+    where owner_view = 'supported'
+    group by 1
+
+),
+
+platforms as (
+
+    select
+        country,
+        platform,
+        activity_24h / sum(activity_24h) over (partition by country)        as platform_share
+    from {{ ref('p2p_platform_activity') }}
+
+),
+
 base as (
 
     select
         i.*,
+        o.* except (country),
         r.* except (country, scenario),
         y.* except (scenario),
         greatest(
@@ -141,9 +171,21 @@ base as (
         and r.scenario = i.scenario
     inner join yields as y
         on y.scenario = i.scenario
+    inner join owners as o
+        on o.country = i.country
     left join volume_proxies as p
         on  p.country = i.country
         and p.scenario = i.scenario
+
+),
+
+priced as (
+
+    select
+        *,
+        converted_usd * greatest(conversion_cost_bps - trading_fee_bps, 0) / 10000 * fx_income_share
+                                                            as spread_usd
+    from base
 
 ),
 
@@ -156,64 +198,86 @@ lines as (
         concat('African exchanges in ', country, ' (estimate)')
                                                             as earner_name,
         'African'                                           as earner_ownership,
-        converted_usd * trading_fee_bps / 10000 * exchange_african_share
+        converted_usd * trading_fee_bps / 10000 * fee_african
                                                             as revenue_usd
-    from base
+    from priced
 
     union all
     select
-        country, scenario, 'Exchange', 'trading_fees',
-        concat('Foreign exchanges in ', country, ' (estimate)'), 'Foreign',
-        converted_usd * trading_fee_bps / 10000 * exchange_foreign_share
-    from base
+        b.country, b.scenario, 'Exchange', 'trading_fees',
+        coalesce(p.platform, concat('Foreign exchanges in ', b.country, ' (estimate)')), 'Foreign',
+        b.converted_usd * b.trading_fee_bps / 10000 * b.fee_foreign * coalesce(p.platform_share, 1)
+    from priced as b
+    left join platforms as p
+        on p.country = b.country
 
     union all
     select
         country, scenario, 'Exchange', 'trading_fees',
         concat('Exchanges and P2P platforms in ', country, ' (estimate)'), 'Unknown',
-        converted_usd * trading_fee_bps / 10000
-            * (1 - exchange_african_share - exchange_foreign_share)
-    from base
+        converted_usd * trading_fee_bps / 10000 * (1 - fee_african - fee_foreign)
+    from priced
+
+    union all
+    select
+        country, scenario, 'FX / off-ramp', 'conversion_spread',
+        concat('Local P2P traders in ', country, ' (estimate)'), 'Local P2P traders',
+        spread_usd * fx_trader
+    from priced
+
+    union all
+    select
+        country, scenario, 'FX / off-ramp', 'conversion_spread',
+        concat('African exchanges in ', country, ' (estimate)'), 'African',
+        spread_usd * fx_african
+    from priced
+
+    union all
+    select
+        country, scenario, 'FX / off-ramp', 'conversion_spread',
+        concat('Offshore liquidity providers in ', country, ' (estimate)'), 'Foreign',
+        spread_usd * fx_foreign
+    from priced
 
     union all
     select
         country, scenario, 'FX / off-ramp', 'conversion_spread',
         concat('Off-ramps, OTC desks and P2P traders in ', country, ' (estimate)'), 'Unknown',
-        converted_usd * greatest(conversion_cost_bps - trading_fee_bps, 0) / 10000 * fx_income_share
-    from base
+        spread_usd * (1 - fx_african - fx_foreign - fx_trader)
+    from priced
 
     union all
     select
         country, scenario, 'Stablecoin Issuer', 'reserve_income', 'Tether', 'Foreign',
         balance_usd * usdt_share * usdt_yield * window_days / 365
-    from base
+    from priced
 
     union all
     select
         country, scenario, 'Stablecoin Issuer', 'reserve_income', 'Circle', 'Foreign',
         balance_usd * (1 - usdt_share) * usdc_yield * window_days / 365
             * (1 - usdc_distributor_share)
-    from base
+    from priced
 
     union all
     select
         country, scenario, 'Stablecoin Issuer', 'reserve_income', 'Circle distributors', 'Foreign',
         balance_usd * (1 - usdt_share) * usdc_yield * window_days / 365
             * usdc_distributor_share
-    from base
+    from priced
 
     union all
     select
         country, scenario, 'Network', 'transfer_fees', 'Blockchain networks (estimate)', 'Decentralised',
         unmeasured_inflow_usd * network_fee_bps / 10000
-    from base
+    from priced
 
     union all
     select
         country, scenario, 'Payments', 'payment_fees',
         concat('Payment companies in ', country, ' (estimate)'), 'Unknown',
         unmeasured_inflow_usd * payment_share * payment_fee_bps / 10000
-    from base
+    from priced
 
 )
 
@@ -232,4 +296,4 @@ select
     'country_estimate'                                      as revenue_basis
 from lines
 group by country, value_chain_layer, revenue_line, earner_name, earner_ownership
-having sum(if(scenario = 'high', revenue_usd, 0)) > 0
+having sum(if(scenario = 'high', revenue_usd, 0)) > 0.01

@@ -938,11 +938,11 @@ models:
               arguments:
                 values: [Exchange, "Stablecoin Issuer", Network, "FX / off-ramp", Payments]
       - name: earner_ownership
-        description: "Unknown where no source says who runs the exchanges, off-ramps or payment companies."
+        description: "Unknown where no source says who earns it. Local P2P traders are individuals, not companies."
         data_tests:
           - accepted_values:
               arguments:
-                values: [African, Foreign, Decentralised, Unknown]
+                values: [African, Foreign, Decentralised, 'Local P2P traders', Unknown]
       - name: revenue_usd_base
         data_tests:
           - not_null

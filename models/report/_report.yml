@@ -236,3 +236,24 @@ models:
           - accepted_values:
               arguments:
                 values: ['Nigeria', 'South Africa', 'Kenya', 'Ghana', 'Uganda', 'Tanzania', 'Egypt']
+
+  - name: report_market_comparison
+    description: >
+      Stablecoins received in seven African countries, five in Latin America and four in Southeast
+      Asia, year to June 2026, with size against GDP, cost of converting to local currency and the
+      share of exchange inflows kept by domestic exchanges. Estimates from published figures.
+    columns:
+      - name: market
+        data_tests: [unique, not_null]
+      - name: stablecoin_received_base_usd
+        data_tests: [not_null]
+  - name: report_volume_benchmarks
+    description: >
+      Raw and adjusted transfer volume from the pipeline next to Visa, Artemis, Allium, Token
+      Terminal and The Block, scaled to 30 days.
+  - name: report_ownership_shares
+    description: Base revenue by owner, before the owner shares, with supported owners, and in a wider test.
+
+  - name: report_top_earners
+    description: Top 20 earners, measured and estimated together (brief, question 5).
+
