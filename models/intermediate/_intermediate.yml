@@ -1,0 +1,230 @@
+# Building blocks between staging and marts.
+version: 2
+
+models:
+
+  - name: int_arkham_entity_stablecoin_daily
+    description: >
+      Arkham daily histogram with in, out and internal in separate columns.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, chain, stablecoin, activity_date]
+    columns:
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: chain_family
+        description: "evm, tron or solana."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: activity_date
+        description: "Day (UTC)."
+      - name: inflow_usd
+        description: "USD received from outside the company."
+      - name: outflow_usd
+        description: "USD sent outside the company."
+      - name: internal_usd
+        description: "USD moved between the company's own wallets."
+      - name: inflow_count
+        description: "Transfers received."
+      - name: outflow_count
+        description: "Transfers sent."
+      - name: internal_count
+        description: "Internal transfers."
+      - name: external_volume_usd
+        description: "In + out."
+      - name: gross_volume_usd
+        description: "In + out + internal."
+      - name: internal_exceeds_inflow
+        description: "True when internal moves are larger than inflow."
+      - name: data_source
+        description: "Where the row comes from."
+
+  - name: int_stablecoin_transfers
+    description: >
+      Every USDT/USDC transfer on tron and ethereum in one shape, before labels.
+    columns:
+      - name: block_timestamp
+        description: "Time of the block (UTC)."
+      - name: block_date
+        description: "Day of the block (UTC). Partition column on the large tables, so filter on it."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: transaction_hash
+        description: "Transaction id, as shown on Etherscan or Tronscan."
+      - name: log_index
+        description: "Position of the transfer event in the block or transaction. Makes each row unique."
+      - name: token_contract
+        description: "Contract of the coin that moved."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: issuer
+        description: "Company that issues the coin (Tether or Circle)."
+      - name: sender_address
+        description: "Address the coins left."
+      - name: receiver_address
+        description: "Address the coins reached."
+      - name: amount_native
+        description: "Transfer size in the coin."
+      - name: data_source
+        description: "Where the row comes from."
+
+  - name: int_wallet_labels
+    description: >
+      Known owners of tron and ethereum addresses, from the label seeds and Arkham. One row per
+      chain and address.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [chain, address]
+    columns:
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: address
+        description: "41-prefixed hex on tron, 0x-prefixed on ethereum, lowercase."
+      - name: entity_key
+        description: "Company name in lowercase letters and digits only. Joins labels from different sources."
+      - name: entity_name
+        description: "Company name."
+      - name: entity_type
+        description: "exchange, payment_provider, custodian, issuer, mint_burn, bridge, dex_pool, defi or other."
+      - name: region
+        description: "Region of the company, never of the wallet user."
+      - name: region_assumed
+        description: "True when only Arkham names the company and it was assumed foreign."
+      - name: address_role
+        description: "wallet, deposit_address or inferred_collection_wallet."
+      - name: label_source
+        description: "Where the label comes from."
+      - name: confidence_rating
+        description: "High, Medium or Low."
+
+  - name: int_inferred_exchange_wallets
+    description: >
+      Unlabelled addresses that several known deposit addresses of one exchange pay into, taken to
+      be collection wallets of that exchange.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [chain, address]
+    columns:
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: address
+        description: "The collection wallet."
+      - name: entity_key
+        description: "Company name in lowercase letters and digits only. Joins labels from different sources."
+      - name: deposit_addresses
+        description: "Known deposit addresses that paid into it."
+      - name: sweep_transfers
+        description: "Transfers from those addresses."
+      - name: swept_usd
+        description: "USD received from them."
+
+  - name: int_entity_transfer_daily
+    description: >
+      Daily activity of the registry companies, counted from single transfers.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, chain, stablecoin, activity_date]
+    columns:
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+      - name: chain
+        description: "Blockchain network, or not_applicable for revenue earned off-chain."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: activity_date
+        description: "Day (UTC)."
+      - name: inflow_usd
+        description: "USD received from outside the company."
+      - name: outflow_usd
+        description: "USD sent outside the company."
+      - name: inflow_count
+        description: "Transfers received."
+      - name: outflow_count
+        description: "Transfers sent."
+      - name: active_sending_wallets
+        description: "Distinct outside wallets that sent to the company that day. Wallets, not people. Do not add up over days."
+      - name: active_receiving_wallets
+        description: "Distinct outside wallets that received from the company that day. Wallets, not people. Do not add up over days."
+      - name: bridge_flow_usd
+        description: "USD moved between the company and known bridges."
+
+  - name: int_tron__daily_fee_per_transfer
+    description: >
+      Average tron network fee per transfer, per day and coin.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [block_date, stablecoin]
+    columns:
+      - name: block_date
+        description: "Day of the block (UTC). Partition column on the large tables, so filter on it."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: transfer_count
+        description: "Transfers."
+      - name: transfers_with_fee
+        description: "Transfers whose transaction has a fee row."
+      - name: fee_trx_total
+        description: "Fees in TRX."
+      - name: fee_usd_total
+        description: "Fees in USD."
+      - name: avg_fee_trx_per_transfer
+        description: "Average fee per transfer in TRX."
+      - name: avg_fee_usd_per_transfer
+        description: "Average fee per transfer in USD."
+      - name: trx_usd
+        description: "TRX price that day."
+
+  - name: int_eth__daily_fee_per_transfer
+    description: >
+      Average ethereum network fee per transfer, per day and coin.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [block_date, stablecoin]
+    columns:
+      - name: block_date
+        description: "Day of the block (UTC). Partition column on the large tables, so filter on it."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: transfer_count
+        description: "Transfers."
+      - name: transfers_with_fee
+        description: "Transfers whose transaction has a fee row."
+      - name: fee_eth_total
+        description: "Fees in ETH."
+      - name: fee_usd_total
+        description: "Fees in USD."
+      - name: avg_fee_eth_per_transfer
+        description: "Average fee per transfer in ETH."
+      - name: avg_fee_usd_per_transfer
+        description: "Average fee per transfer in USD."
+      - name: eth_usd
+        description: "ETH price that day."
+
+  - name: int_tron__customer_float_daily
+    description: >
+      Coins held in the outside tron wallets that registry exchanges pay out to. A floor.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [entity_slug, stablecoin, activity_date]
+    columns:
+      - name: entity_slug
+        description: "Registry company, from entity_registry."
+      - name: stablecoin
+        description: "USDT or USDC. USDT+USDC where the source does not split them."
+      - name: activity_date
+        description: "Day (UTC)."
+      - name: wallets
+        description: "Number of wallets."
+      - name: float_usd
+        description: "Coins held, USD."
+      - name: balance_basis
+        description: "How the balance was worked out."
